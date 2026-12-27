@@ -1,9 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
-import { Droplets, Moon, Dumbbell, Scale, Plus, Trash2 } from 'lucide-react';
+import { Droplets, Moon, Dumbbell, Scale, Plus, Trash2, HeartPulse, Sparkles } from 'lucide-react';
 import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
-import { PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import type { PastelColor } from '@/types';
+import { ColorPicker, Modal, PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+
+interface CustomMetric {
+  id: string;
+  name: string;
+  unit: string;
+  target_value: number;
+  color: PastelColor;
+  today_total: number;
+  logs: Array<{ id: string; log_date: string; value: number; note: string }>;
+}
 
 interface HealthData {
   date: string;
@@ -11,25 +22,47 @@ interface HealthData {
   water_target_ml: number;
   water_logs: Array<{ id: string; amount_ml: number; created_at: string }>;
   sleep_logs: Array<{ id: string; log_date: string; bedtime: string; wake_time: string; duration_minutes: number; quality: number; note: string }>;
-  exercise_logs: Array<{ id: string; log_date: string; workout_type: string; duration_minutes: number; intensity: string; note: string }>;
+  exercise_logs: Array<{ id: string; log_date: string; workout_type: string; duration_minutes: number; intensity: string; calories_est?: number | null; note: string }>;
   weight_logs: Array<{ id: string; log_date: string; weight_kg: number; note: string }>;
+  custom_metrics: CustomMetric[];
 }
 
+const METRIC_PRESETS: Array<{ name: string; unit: string; target_value: number; color: PastelColor }> = [
+  { name: 'Daily Steps', unit: 'steps', target_value: 8000, color: 'mint' },
+  { name: 'Meditation', unit: 'min', target_value: 15, color: 'lavender' },
+  { name: 'Protein Intake', unit: 'g', target_value: 80, color: 'peach' },
+  { name: 'Calories', unit: 'kcal', target_value: 2000, color: 'butter' },
+  { name: 'Screen Breaks', unit: 'breaks', target_value: 6, color: 'sky' },
+  { name: 'Stretching', unit: 'min', target_value: 10, color: 'blush' },
+];
+
 export default function HealthPage() {
-  const { toast } = useAppStore();
+  const { setSetting, toast } = useAppStore();
   const [data, setData] = useState<HealthData | null>(null);
   const [customWater, setCustomWater] = useState('350');
+  const [waterTargetInput, setWaterTargetInput] = useState('');
+  const [editWaterTarget, setEditWaterTarget] = useState(false);
   const [bedtime, setBedtime] = useState('23:00');
   const [wakeTime, setWakeTime] = useState('07:00');
   const [sleepQuality, setSleepQuality] = useState(4);
+  const [sleepNote, setSleepNote] = useState('');
   const [workoutType, setWorkoutType] = useState('');
   const [workoutMin, setWorkoutMin] = useState('30');
+  const [workoutIntensity, setWorkoutIntensity] = useState('moderate');
+  const [workoutCals, setWorkoutCals] = useState('');
   const [weightKg, setWeightKg] = useState('');
+  const [weightNote, setWeightNote] = useState('');
+
+  const [metricModal, setMetricModal] = useState(false);
+  const [newMetric, setNewMetric] = useState({ name: '', unit: '', target_value: '10', color: 'mint' as PastelColor });
+  const [metricValInputs, setMetricValInputs] = useState<Record<string, string>>({});
 
   const loadHealth = useCallback(async () => {
     if (!isTauri()) return;
     try {
-      setData(await api<HealthData>('get_health_summary'));
+      const res = await api<HealthData>('get_health_summary');
+      setData(res);
+      setWaterTargetInput(String(res.water_target_ml));
     } catch (err) {
       toast(String(err), 'error');
     }
@@ -62,7 +95,9 @@ export default function HealthPage() {
         wakeTime,
         durationMinutes: diff,
         quality: sleepQuality,
+        note: sleepNote || null,
       });
+      setSleepNote('');
       toast(`Sleep logged (${Math.floor(diff / 60)}h ${diff % 60}m)`);
       await loadHealth();
       window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
@@ -79,11 +114,14 @@ export default function HealthPage() {
         logDate: todayStr(),
         workoutType: workoutType.trim(),
         durationMinutes: parseInt(workoutMin || '30', 10),
-        intensity: 'moderate',
+        intensity: workoutIntensity,
+        caloriesEst: workoutCals ? parseInt(workoutCals, 10) : null,
       });
       setWorkoutType('');
+      setWorkoutCals('');
       toast('Workout logged!');
       await loadHealth();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
     } catch (err) {
       toast(String(err), 'error');
     }
@@ -94,9 +132,20 @@ export default function HealthPage() {
     const num = parseFloat(weightKg);
     if (Number.isNaN(num) || num <= 0) return;
     try {
-      await api('add_weight_log', { logDate: todayStr(), weightKgX10: Math.round(num * 10) });
+      await api('add_weight_log', { logDate: todayStr(), weightKgX10: Math.round(num * 10), note: weightNote || null });
       setWeightKg('');
+      setWeightNote('');
       toast('Weight recorded');
+      await loadHealth();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const createMetric = async (name: string, unit: string, target: number, color: PastelColor) => {
+    try {
+      await api('create_health_metric', { name, unit, targetValue: target, color });
+      toast(`Added "${name}" tracker!`);
       await loadHealth();
     } catch (err) {
       toast(String(err), 'error');
@@ -108,21 +157,49 @@ export default function HealthPage() {
 
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
-      <PageHeader title="Health & Wellness" subtitle="Personal daily tracking for hydration, sleep, movement, and weight (not medical advice)" />
+      <PageHeader
+        title="Health & Wellness"
+        subtitle="Personal daily tracking for hydration, sleep, movement, weight & custom trackers (not medical advice)"
+        actions={
+          <button onClick={() => setMetricModal(true)} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
+            <Plus size={16} /> Add Custom Tracker
+          </button>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Water Tracker */}
         <section className="clay-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <SquircleIcon icon={Droplets} color="sky" size="lg" />
               <div>
                 <h2 className="text-[16.5px] font-extrabold text-ink">Water Intake</h2>
-                <p className="text-[12.5px] text-ink-muted">{data?.water_today_ml ?? 0} / {data?.water_target_ml ?? 2500} ml ({waterPct}%)</p>
+                <div className="text-[12.5px] text-ink-muted flex items-center gap-2">
+                  <span>{data?.water_today_ml ?? 0} / {data?.water_target_ml ?? 2500} ml ({waterPct}%)</span>
+                  <button onClick={() => setEditWaterTarget((v) => !v)} className="text-[#6B52D6] font-bold text-[11px] hover:underline">
+                    {editWaterTarget ? 'Close' : 'Edit target'}
+                  </button>
+                </div>
               </div>
             </div>
             <StatusPill color={waterPct >= 100 ? 'mint' : 'sky'}>{waterPct >= 100 ? 'Goal Hit!' : 'Hydrating'}</StatusPill>
           </div>
+          {editWaterTarget && (
+            <form
+              className="flex gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await setSetting('daily_water_target_ml', String(Math.max(250, parseInt(waterTargetInput || '2500', 10))));
+                setEditWaterTarget(false);
+                toast('Water target updated!');
+                await loadHealth();
+              }}
+            >
+              <input type="number" min={250} step={50} value={waterTargetInput} onChange={(e) => setWaterTargetInput(e.target.value)} className="clay-input flex-1 px-3 py-1.5 text-[13px]" placeholder="Daily target (ml)" />
+              <button type="submit" className="clay-btn-primary px-3.5 py-1.5 text-[12px] font-bold">Save Target</button>
+            </form>
+          )}
           <PastelBar value={waterPct} color="sky" height={12} />
           <div className="flex flex-wrap gap-2">
             {[250, 500, 750].map((ml) => (
@@ -139,14 +216,7 @@ export default function HealthPage() {
             {(data?.water_logs ?? []).map((w) => (
               <div key={w.id} className="flex items-center justify-between px-3 py-1.5 rounded-[10px] bg-canvas-alt/65 text-[12.5px] font-bold">
                 <span>+{w.amount_ml} ml</span>
-                <button
-                  onClick={async () => {
-                    await api('delete_water_log', { id: w.id });
-                    await loadHealth();
-                  }}
-                  className="text-ink-muted hover:text-[#A32D27]"
-                  aria-label="Remove water entry"
-                >
+                <button onClick={async () => { await api('delete_water_log', { id: w.id }); await loadHealth(); }} className="text-ink-muted hover:text-[#A32D27]" aria-label="Remove water entry">
                   <Trash2 size={13} />
                 </button>
               </div>
@@ -160,23 +230,26 @@ export default function HealthPage() {
             <SquircleIcon icon={Moon} color="lavender" size="lg" />
             <div>
               <h2 className="text-[16.5px] font-extrabold text-ink">Sleep Log</h2>
-              <p className="text-[12.5px] text-ink-muted">Track bedtime, wake-up time, and rest quality</p>
+              <p className="text-[12.5px] text-ink-muted">Track bedtime, wake-up time, quality & notes</p>
             </div>
           </div>
-          <form onSubmit={saveSleep} className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
-            <div>
-              <label className="block text-[11px] font-bold text-ink-muted mb-1">Bedtime</label>
-              <input type="time" value={bedtime} onChange={(e) => setBedtime(e.target.value)} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+          <form onSubmit={saveSleep} className="space-y-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted mb-1">Bedtime</label>
+                <input type="time" value={bedtime} onChange={(e) => setBedtime(e.target.value)} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted mb-1">Wake Time</label>
+                <input type="time" value={wakeTime} onChange={(e) => setWakeTime(e.target.value)} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted mb-1">Quality ({sleepQuality}/5)</label>
+                <input type="range" min={1} max={5} value={sleepQuality} onChange={(e) => setSleepQuality(Number(e.target.value))} className="w-full accent-[#6B52D6]" />
+              </div>
+              <button type="submit" className="clay-btn-primary py-2 text-[12.5px] font-bold">Save</button>
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-ink-muted mb-1">Wake Time</label>
-              <input type="time" value={wakeTime} onChange={(e) => setWakeTime(e.target.value)} className="clay-input w-full px-2.5 py-2 text-[13px]" />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-ink-muted mb-1">Quality ({sleepQuality}/5)</label>
-              <input type="range" min={1} max={5} value={sleepQuality} onChange={(e) => setSleepQuality(Number(e.target.value))} className="w-full accent-[#6B52D6]" />
-            </div>
-            <button type="submit" className="clay-btn-primary py-2 text-[12.5px] font-bold">Save</button>
+            <input value={sleepNote} onChange={(e) => setSleepNote(e.target.value)} placeholder="Sleep note (optional, e.g., woke up rested)" className="clay-input w-full px-3 py-1.5 text-[12.5px]" />
           </form>
           {sleepChart.length > 0 && (
             <div className="h-[150px]">
@@ -198,22 +271,37 @@ export default function HealthPage() {
             <SquircleIcon icon={Dumbbell} color="peach" size="lg" />
             <div>
               <h2 className="text-[16.5px] font-extrabold text-ink">Exercise & Movement</h2>
-              <p className="text-[12.5px] text-ink-muted">Log workouts, walks, runs, or stretching</p>
+              <p className="text-[12.5px] text-ink-muted">Log workouts, intensity, duration & estimated calories</p>
             </div>
           </div>
-          <form onSubmit={saveWorkout} className="flex gap-2">
-            <input required value={workoutType} onChange={(e) => setWorkoutType(e.target.value)} placeholder="e.g., Running, Strength, Yoga" className="clay-input flex-1 px-3 py-2 text-[13px]" />
-            <input type="number" min={1} value={workoutMin} onChange={(e) => setWorkoutMin(e.target.value)} className="clay-input w-20 px-2.5 py-2 text-[13px]" />
-            <button type="submit" className="clay-btn-primary inline-flex items-center gap-1 px-3.5 py-2 text-[12.5px] font-bold"><Plus size={14} /> Log</button>
+          <form onSubmit={saveWorkout} className="space-y-2.5">
+            <div className="flex gap-2">
+              <input required value={workoutType} onChange={(e) => setWorkoutType(e.target.value)} placeholder="e.g., Running, Strength, Yoga" className="clay-input flex-1 px-3 py-2 text-[13px]" />
+              <input type="number" min={1} value={workoutMin} onChange={(e) => setWorkoutMin(e.target.value)} className="clay-input w-20 px-2.5 py-2 text-[13px]" placeholder="Min" />
+              <button type="submit" className="clay-btn-primary inline-flex items-center gap-1 px-3.5 py-2 text-[12.5px] font-bold"><Plus size={14} /> Log</button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={workoutIntensity} onChange={(e) => setWorkoutIntensity(e.target.value)} className="clay-input px-3 py-1.5 text-[12.5px]">
+                <option value="light">Light intensity</option>
+                <option value="moderate">Moderate intensity</option>
+                <option value="high">High intensity</option>
+              </select>
+              <input type="number" min={0} value={workoutCals} onChange={(e) => setWorkoutCals(e.target.value)} placeholder="Est. kcal (optional)" className="clay-input px-3 py-1.5 text-[12.5px]" />
+            </div>
           </form>
           <div className="space-y-2 max-h-48 overflow-y-auto">
             {(data?.exercise_logs ?? []).map((ex) => (
               <div key={ex.id} className="flex items-center justify-between p-2.5 rounded-[12px] bg-canvas-alt/65">
                 <div>
                   <div className="text-[13px] font-extrabold text-ink">{ex.workout_type}</div>
-                  <div className="text-[11px] text-ink-muted">{ex.log_date}</div>
+                  <div className="text-[11px] text-ink-muted">{ex.log_date} · {ex.intensity}{ex.calories_est ? ` · ${ex.calories_est} kcal` : ''}</div>
                 </div>
-                <StatusPill color="peach">{ex.duration_minutes} min</StatusPill>
+                <div className="flex items-center gap-2">
+                  <StatusPill color="peach">{ex.duration_minutes} min</StatusPill>
+                  <button onClick={async () => { await api('delete_exercise_log', { id: ex.id }); await loadHealth(); }} className="text-ink-muted hover:text-[#A32D27]" aria-label="Delete workout">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -228,20 +316,167 @@ export default function HealthPage() {
               <p className="text-[12.5px] text-ink-muted">Stored with exact tenth-kg integer precision</p>
             </div>
           </div>
-          <form onSubmit={saveWeight} className="flex gap-2">
-            <input required type="number" step="0.1" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="Weight (kg)" className="clay-input flex-1 px-3 py-2 text-[13px]" />
-            <button type="submit" className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold">Record</button>
+          <form onSubmit={saveWeight} className="space-y-2.5">
+            <div className="flex gap-2">
+              <input required type="number" step="0.1" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="Weight (kg)" className="clay-input flex-1 px-3 py-2 text-[13px]" />
+              <button type="submit" className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold">Record</button>
+            </div>
+            <input value={weightNote} onChange={(e) => setWeightNote(e.target.value)} placeholder="Note (optional, e.g., morning weigh-in)" className="clay-input w-full px-3 py-1.5 text-[12.5px]" />
           </form>
           <div className="space-y-1.5 max-h-48 overflow-y-auto">
             {(data?.weight_logs ?? []).map((wl) => (
               <div key={wl.id} className="flex items-center justify-between p-2.5 rounded-[12px] bg-canvas-alt/65 text-[13px] font-bold">
-                <span className="text-ink-muted">{wl.log_date}</span>
-                <span className="text-ink tabular-nums">{wl.weight_kg.toFixed(1)} kg</span>
+                <div>
+                  <span className="text-ink-muted">{wl.log_date}</span>
+                  {wl.note && <span className="text-[11px] text-ink-muted font-normal ml-2">{wl.note}</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-ink tabular-nums">{wl.weight_kg.toFixed(1)} kg</span>
+                  <button onClick={async () => { await api('delete_weight_log', { id: wl.id }); await loadHealth(); }} className="text-ink-muted hover:text-[#A32D27]" aria-label="Delete weight">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         </section>
       </div>
+
+      {/* Custom Trackers Section */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[17px] font-extrabold text-ink inline-flex items-center gap-2">
+            <HeartPulse size={18} className="text-[#D85A8B]" /> Custom Health Trackers
+          </h2>
+          <div className="flex flex-wrap gap-1.5">
+            {METRIC_PRESETS.filter((p) => !(data?.custom_metrics ?? []).some((m) => m.name.toLowerCase() === p.name.toLowerCase())).map((preset) => (
+              <button
+                key={preset.name}
+                onClick={() => void createMetric(preset.name, preset.unit, preset.target_value, preset.color)}
+                className="clay-btn-secondary px-3 py-1 text-[11.5px] font-bold"
+              >
+                + {preset.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {(data?.custom_metrics ?? []).length === 0 ? (
+          <div className="clay-card p-6 text-center">
+            <p className="text-[13px] text-ink-muted mb-3">
+              Click any quick preset above (Steps, Meditation, Protein, Calories, Screen Breaks, Stretching) or create your own tracker!
+            </p>
+            <button onClick={() => setMetricModal(true)} className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
+              <Plus size={14} /> Create Custom Tracker
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {(data?.custom_metrics ?? []).map((m) => {
+              const pct = m.target_value > 0 ? Math.min(100, Math.round((m.today_total / m.target_value) * 100)) : 0;
+              return (
+                <div key={m.id} className="clay-card p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <SquircleIcon icon={Sparkles} color={m.color || 'mint'} size="md" />
+                      <div>
+                        <h3 className="text-[15px] font-extrabold text-ink">{m.name}</h3>
+                        <p className="text-[12px] text-ink-muted">{m.today_total} / {m.target_value} {m.unit} ({pct}%)</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        await api('delete_health_metric', { id: m.id });
+                        toast(`Removed "${m.name}"`);
+                        await loadHealth();
+                      }}
+                      className="text-ink-muted hover:text-[#A32D27]"
+                      aria-label={`Delete ${m.name}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                  <PastelBar value={pct} color={m.color || 'mint'} height={9} />
+                  <form
+                    className="flex gap-2"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const v = parseFloat(metricValInputs[m.id] || '');
+                      if (Number.isNaN(v) || v <= 0) return;
+                      await api('add_health_metric_log', { metricId: m.id, logDate: todayStr(), value: v });
+                      setMetricValInputs((prev) => ({ ...prev, [m.id]: '' }));
+                      toast(`Logged ${v} ${m.unit} for ${m.name}`);
+                      await loadHealth();
+                      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+                    }}
+                  >
+                    <input
+                      type="number"
+                      step="any"
+                      value={metricValInputs[m.id] || ''}
+                      onChange={(e) => setMetricValInputs((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                      placeholder={`Add ${m.unit}...`}
+                      className="clay-input flex-1 px-3 py-1.5 text-[13px]"
+                    />
+                    <button type="submit" className="clay-btn-primary px-3.5 py-1.5 text-[12px] font-bold">+ Log</button>
+                  </form>
+                  {m.logs.length > 0 && (
+                    <div className="space-y-1 max-h-24 overflow-y-auto">
+                      {m.logs.slice(0, 4).map((lg) => (
+                        <div key={lg.id} className="flex items-center justify-between text-[11.5px] px-2.5 py-1 rounded-[8px] bg-canvas-alt/60">
+                          <span className="text-ink-muted">{lg.log_date}</span>
+                          <div className="flex items-center gap-2 font-bold">
+                            <span>{lg.value} {m.unit}</span>
+                            <button onClick={async () => { await api('delete_health_metric_log', { id: lg.id }); await loadHealth(); }} className="text-ink-muted hover:text-[#A32D27]">
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <Modal open={metricModal} onClose={() => setMetricModal(false)} title="Create Custom Health Tracker">
+        <form
+          className="space-y-3.5"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!newMetric.name.trim()) return;
+            await createMetric(newMetric.name.trim(), newMetric.unit.trim(), parseFloat(newMetric.target_value || '1'), newMetric.color);
+            setNewMetric({ name: '', unit: '', target_value: '10', color: 'mint' });
+            setMetricModal(false);
+          }}
+        >
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Tracker Name</label>
+            <input required value={newMetric.name} onChange={(e) => setNewMetric({ ...newMetric, name: e.target.value })} placeholder="e.g., Sunlight Exposure, Posture Checks, Fiber" className="clay-input w-full px-3.5 py-2 text-[14px]" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Unit</label>
+              <input value={newMetric.unit} onChange={(e) => setNewMetric({ ...newMetric, unit: e.target.value })} placeholder="min, g, steps, cups" className="clay-input w-full px-3 py-2 text-[13px]" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Daily Target</label>
+              <input required type="number" step="any" min={0.1} value={newMetric.target_value} onChange={(e) => setNewMetric({ ...newMetric, target_value: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+            </div>
+          </div>
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1.5">Card Color</label>
+            <ColorPicker value={newMetric.color} onChange={(color) => setNewMetric({ ...newMetric, color })} />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setMetricModal(false)} className="clay-btn-secondary px-4 py-2 text-[13px] font-bold">Cancel</button>
+            <button type="submit" className="clay-btn-primary px-5 py-2 text-[13px] font-bold">Add Tracker</button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

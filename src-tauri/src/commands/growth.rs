@@ -489,6 +489,7 @@ pub fn create_project(state: State<AppState>, input: ProjectInput) -> AppResult<
             ts
         ],
     )?;
+    award_xp_and_check_achievements(&conn, "project_created", Some(&id), 20);
     Ok(id)
 }
 

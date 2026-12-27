@@ -247,6 +247,36 @@ pub fn get_health_summary(state: State<AppState>, log_date: Option<String>) -> A
         .filter_map(|x| x.ok())
         .collect();
 
+    let custom_metrics: Vec<Value> = conn
+        .prepare("SELECT id, name, unit, target_value, color, icon FROM health_metrics ORDER BY created_at ASC")?
+        .query_map([], |r| {
+            let mid: String = r.get(0)?;
+            Ok(json!({
+                "id": mid,
+                "name": r.get::<_, String>(1)?,
+                "unit": r.get::<_, String>(2)?,
+                "target_value": r.get::<_, f64>(3)?,
+                "color": r.get::<_, String>(4)?,
+                "icon": r.get::<_, String>(5)?,
+            }))
+        })?
+        .filter_map(|x| x.ok())
+        .map(|mut m| {
+            let mid = m["id"].as_str().unwrap_or("");
+            let today_total: f64 = conn
+                .query_row("SELECT COALESCE(SUM(value), 0) FROM health_metric_logs WHERE metric_id = ?1 AND log_date = ?2", params![mid, day], |r| r.get(0))
+                .unwrap_or(0.0);
+            let logs: Vec<Value> = conn
+                .prepare("SELECT id, log_date, value, note FROM health_metric_logs WHERE metric_id = ?1 ORDER BY log_date DESC, created_at DESC LIMIT 8")
+                .ok()
+                .and_then(|mut s| s.query_map(params![mid], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "log_date": r.get::<_, String>(1)?, "value": r.get::<_, f64>(2)?, "note": r.get::<_, String>(3)? }))).ok().map(|it| it.filter_map(|x| x.ok()).collect()))
+                .unwrap_or_default();
+            m["today_total"] = json!(today_total);
+            m["logs"] = Value::Array(logs);
+            m
+        })
+        .collect();
+
     Ok(json!({
         "date": day,
         "water_today_ml": water_today,
@@ -254,7 +284,8 @@ pub fn get_health_summary(state: State<AppState>, log_date: Option<String>) -> A
         "water_logs": water_logs,
         "sleep_logs": sleep_logs,
         "exercise_logs": exercise_logs,
-        "weight_logs": weight_logs
+        "weight_logs": weight_logs,
+        "custom_metrics": custom_metrics
     }))
 }
 
@@ -268,6 +299,7 @@ pub fn add_water_log(state: State<AppState>, log_date: String, amount_ml: i64) -
         "INSERT INTO water_logs (id, log_date, amount_ml, created_at) VALUES (?1, ?2, ?3, ?4)",
         params![Uuid::new_v4().to_string(), log_date, amount_ml, now_iso()],
     )?;
+    award_xp_and_check_achievements(&conn, "water_log", None, 4);
     Ok(())
 }
 
@@ -295,6 +327,7 @@ pub fn upsert_sleep_log(
          ON CONFLICT(log_date) DO UPDATE SET bedtime = excluded.bedtime, wake_time = excluded.wake_time, duration_minutes = excluded.duration_minutes, quality = excluded.quality, note = excluded.note",
         params![Uuid::new_v4().to_string(), log_date, bedtime, wake_time, duration_minutes.max(0), quality.clamp(1, 5), note.unwrap_or_default(), now_iso()],
     )?;
+    award_xp_and_check_achievements(&conn, "sleep_log", None, 10);
     Ok(())
 }
 
@@ -327,6 +360,71 @@ pub fn add_weight_log(state: State<AppState>, log_date: String, weight_kg_x10: i
         "INSERT INTO weight_logs (id, log_date, weight_kg_x10, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![Uuid::new_v4().to_string(), log_date, weight_kg_x10, note.unwrap_or_default(), now_iso()],
     )?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_exercise_log(state: State<AppState>, id: String) -> AppResult<()> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    conn.execute("DELETE FROM exercise_logs WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_weight_log(state: State<AppState>, id: String) -> AppResult<()> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    conn.execute("DELETE FROM weight_logs WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn create_health_metric(
+    state: State<AppState>,
+    name: String,
+    unit: String,
+    target_value: f64,
+    color: Option<String>,
+) -> AppResult<String> {
+    if name.trim().is_empty() {
+        return Err(AppError::Validation("Metric name is required".into()));
+    }
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    let id = Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO health_metrics (id, name, unit, target_value, color, icon, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'sparkles', ?6)",
+        params![id, name.trim(), unit.trim(), target_value.max(0.1), color.unwrap_or_else(|| "mint".into()), now_iso()],
+    )?;
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn delete_health_metric(state: State<AppState>, id: String) -> AppResult<()> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    conn.execute("DELETE FROM health_metrics WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn add_health_metric_log(
+    state: State<AppState>,
+    metric_id: String,
+    log_date: String,
+    value: f64,
+    note: Option<String>,
+) -> AppResult<()> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    conn.execute(
+        "INSERT INTO health_metric_logs (id, metric_id, log_date, value, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![Uuid::new_v4().to_string(), metric_id, log_date, value.max(0.0), note.unwrap_or_default(), now_iso()],
+    )?;
+    award_xp_and_check_achievements(&conn, "health_metric", Some(&metric_id), 6);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_health_metric_log(state: State<AppState>, id: String) -> AppResult<()> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    conn.execute("DELETE FROM health_metric_logs WHERE id = ?1", params![id])?;
     Ok(())
 }
 
@@ -512,6 +610,7 @@ pub fn upsert_budget(state: State<AppState>, category: String, month_key: String
          ON CONFLICT(category, month_key) DO UPDATE SET limit_minor = excluded.limit_minor",
         params![Uuid::new_v4().to_string(), category, month_key, limit_minor.max(0)],
     )?;
+    award_xp_and_check_achievements(&conn, "budget", None, 10);
     Ok(())
 }
 
@@ -531,6 +630,7 @@ pub fn upsert_savings_goal(state: State<AppState>, id: Option<String>, name: Str
             "INSERT INTO savings_goals (id, name, target_minor, current_minor, target_date, color, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
             params![nid, name.trim(), target_minor.max(0), current_minor.max(0), target_date, color.unwrap_or_else(|| "mint".into()), ts],
         )?;
+        award_xp_and_check_achievements(&conn, "savings_goal", Some(&nid), 15);
         Ok(nid)
     }
 }

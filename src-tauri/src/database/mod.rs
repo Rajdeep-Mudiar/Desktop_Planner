@@ -11,6 +11,7 @@ use crate::security::load_or_create_master_key;
 
 const MIGRATION_001: &str = include_str!("../../migrations/001_init.sql");
 const MIGRATION_002: &str = include_str!("../../migrations/002_api_keys.sql");
+const MIGRATION_003: &str = include_str!("../../migrations/003_health_metrics.sql");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BootstrapConfig {
@@ -138,6 +139,18 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
             params![now_iso()],
         )?;
     }
+    let applied_v3: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 3",
+        [],
+        |r| r.get(0),
+    )?;
+    if applied_v3 == 0 {
+        conn.execute_batch(MIGRATION_003)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (3, ?1)",
+            params![now_iso()],
+        )?;
+    }
     Ok(())
 }
 
@@ -217,19 +230,38 @@ pub fn seed_defaults(conn: &Connection) -> AppResult<()> {
         )?;
     }
 
-    // Default achievements catalog
+    // Default achievements catalog (INSERT OR IGNORE so existing DBs gain all new badges automatically)
     let achievements = [
         ("first_task", "First Step", "Complete your very first task.", "productivity", 25, "check-circle", "mint", 1),
         ("task_10", "Momentum Builder", "Complete 10 tasks.", "productivity", 100, "zap", "lavender", 10),
         ("task_50", "Task Master", "Complete 50 tasks.", "productivity", 300, "award", "butter", 50),
+        ("task_100", "Unstoppable", "Complete 100 tasks.", "productivity", 600, "crown", "peach", 100),
+        ("first_habit", "Habit Spark", "Log your first completed habit.", "habits", 25, "sparkles", "mint", 1),
         ("habit_streak_7", "Seven-Day Streak", "Maintain any habit for 7 consecutive days.", "habits", 120, "flame", "peach", 7),
+        ("habit_streak_14", "Fortnight Focus", "Maintain any habit for 14 consecutive days.", "habits", 220, "flame", "butter", 14),
         ("habit_streak_30", "Consistency Master", "Maintain any habit for 30 consecutive days.", "habits", 400, "crown", "butter", 30),
         ("goal_created", "Vision Setter", "Create your first goal.", "goals", 30, "compass", "sky", 1),
+        ("milestone_5", "Trail Blazer", "Complete 5 goal milestones.", "goals", 120, "flag", "mint", 5),
         ("goal_crusher", "Goal Crusher", "Reach 100% completion on a goal.", "goals", 250, "mountain", "blush", 1),
+        ("goal_crusher_3", "Summit Collector", "Reach 100% completion on 3 goals.", "goals", 500, "mountain", "butter", 3),
+        ("first_focus", "Deep Thinker", "Complete your first focus session.", "focus", 30, "timer", "sky", 1),
         ("focus_master", "Focus Master", "Complete 5 focus sessions.", "focus", 150, "timer", "lavender", 5),
+        ("focus_20", "Flow Architect", "Complete 20 focus sessions.", "focus", 350, "zap", "butter", 20),
+        ("focus_50", "Deep Work Legend", "Complete 50 focus sessions.", "focus", 700, "crown", "blush", 50),
         ("first_note", "Knowledge Keeper", "Write your first note.", "knowledge", 25, "book-open", "sky", 1),
+        ("note_10", "Second Brain", "Save 10 notes in your knowledge base.", "knowledge", 140, "book-open", "lavender", 10),
+        ("learn_5", "Lifelong Learner", "Log 5 study sessions.", "knowledge", 120, "graduation-cap", "butter", 5),
+        ("first_project", "Builder Mode", "Create your first project.", "productivity", 40, "folder", "peach", 1),
         ("first_journal", "Mindful Reflector", "Write your first journal entry.", "wellness", 30, "feather", "blush", 1),
+        ("mood_7", "Emotional Awareness", "Log your mood on 7 different days.", "wellness", 100, "smile", "blush", 7),
+        ("water_first", "Hydration Starter", "Record your first water intake.", "wellness", 20, "droplets", "sky", 1),
+        ("water_10", "Hydration Hero", "Record 10 water intake logs.", "wellness", 90, "droplets", "sky", 10),
+        ("sleep_7", "Restful Routine", "Log 7 nights of sleep.", "wellness", 110, "moon", "lavender", 7),
+        ("workout_5", "Active Body", "Complete 5 exercise logs.", "wellness", 130, "dumbbell", "peach", 5),
+        ("health_custom_5", "Self-Care Tracker", "Log 5 entries in custom health metrics.", "wellness", 90, "heart", "mint", 5),
         ("finance_discipline", "Financial Discipline", "Record 10 transactions and stay mindful of spending.", "finance", 120, "wallet", "mint", 10),
+        ("budget_first", "Budget Builder", "Set your first monthly category budget.", "finance", 50, "wallet", "butter", 1),
+        ("savings_first", "Saver Spirit", "Create your first savings goal.", "finance", 60, "piggy-bank", "mint", 1),
     ];
     for (code, title, desc, cat, xp, icon, color, target) in achievements {
         conn.execute(
@@ -315,42 +347,33 @@ pub fn award_xp_and_check_achievements(
     }
 
     let checks: Vec<(&str, i64)> = vec![
-        (
-            "first_task",
-            conn.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'done' AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "task_10",
-            conn.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'done' AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "task_50",
-            conn.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'done' AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "goal_created",
-            conn.query_row("SELECT COUNT(*) FROM goals WHERE is_deleted = 0", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "goal_crusher",
-            conn.query_row("SELECT COUNT(*) FROM goals WHERE progress >= 100 AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "focus_master",
-            conn.query_row("SELECT COUNT(*) FROM focus_sessions WHERE status = 'completed' AND session_type IN ('pomodoro','deep_work')", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "first_note",
-            conn.query_row("SELECT COUNT(*) FROM notes WHERE is_deleted = 0", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "first_journal",
-            conn.query_row("SELECT COUNT(*) FROM journal_entries", [], |r| r.get(0)).unwrap_or(0),
-        ),
-        (
-            "finance_discipline",
-            conn.query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0)).unwrap_or(0),
-        ),
+        ("first_task", conn.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'done' AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("task_10", conn.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'done' AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("task_50", conn.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'done' AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("task_100", conn.query_row("SELECT COUNT(*) FROM tasks WHERE status = 'done' AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("first_habit", conn.query_row("SELECT COUNT(*) FROM habit_logs WHERE status = 'completed'", [], |r| r.get(0)).unwrap_or(0)),
+        ("goal_created", conn.query_row("SELECT COUNT(*) FROM goals WHERE is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("milestone_5", conn.query_row("SELECT COUNT(*) FROM goal_milestones WHERE completed = 1", [], |r| r.get(0)).unwrap_or(0)),
+        ("goal_crusher", conn.query_row("SELECT COUNT(*) FROM goals WHERE progress >= 100 AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("goal_crusher_3", conn.query_row("SELECT COUNT(*) FROM goals WHERE progress >= 100 AND is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("first_focus", conn.query_row("SELECT COUNT(*) FROM focus_sessions WHERE status = 'completed' AND session_type IN ('pomodoro','deep_work')", [], |r| r.get(0)).unwrap_or(0)),
+        ("focus_master", conn.query_row("SELECT COUNT(*) FROM focus_sessions WHERE status = 'completed' AND session_type IN ('pomodoro','deep_work')", [], |r| r.get(0)).unwrap_or(0)),
+        ("focus_20", conn.query_row("SELECT COUNT(*) FROM focus_sessions WHERE status = 'completed' AND session_type IN ('pomodoro','deep_work')", [], |r| r.get(0)).unwrap_or(0)),
+        ("focus_50", conn.query_row("SELECT COUNT(*) FROM focus_sessions WHERE status = 'completed' AND session_type IN ('pomodoro','deep_work')", [], |r| r.get(0)).unwrap_or(0)),
+        ("first_note", conn.query_row("SELECT COUNT(*) FROM notes WHERE is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("note_10", conn.query_row("SELECT COUNT(*) FROM notes WHERE is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("learn_5", conn.query_row("SELECT COUNT(*) FROM learning_sessions", [], |r| r.get(0)).unwrap_or(0)),
+        ("first_project", conn.query_row("SELECT COUNT(*) FROM projects WHERE is_deleted = 0", [], |r| r.get(0)).unwrap_or(0)),
+        ("first_journal", conn.query_row("SELECT COUNT(*) FROM journal_entries", [], |r| r.get(0)).unwrap_or(0)),
+        ("mood_7", conn.query_row("SELECT COUNT(*) FROM mood_logs", [], |r| r.get(0)).unwrap_or(0)),
+        ("water_first", conn.query_row("SELECT COUNT(*) FROM water_logs", [], |r| r.get(0)).unwrap_or(0)),
+        ("water_10", conn.query_row("SELECT COUNT(*) FROM water_logs", [], |r| r.get(0)).unwrap_or(0)),
+        ("sleep_7", conn.query_row("SELECT COUNT(*) FROM sleep_logs", [], |r| r.get(0)).unwrap_or(0)),
+        ("workout_5", conn.query_row("SELECT COUNT(*) FROM exercise_logs", [], |r| r.get(0)).unwrap_or(0)),
+        ("health_custom_5", conn.query_row("SELECT COUNT(*) FROM health_metric_logs", [], |r| r.get(0)).unwrap_or(0)),
+        ("finance_discipline", conn.query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0)).unwrap_or(0)),
+        ("budget_first", conn.query_row("SELECT COUNT(*) FROM budgets", [], |r| r.get(0)).unwrap_or(0)),
+        ("savings_first", conn.query_row("SELECT COUNT(*) FROM savings_goals", [], |r| r.get(0)).unwrap_or(0)),
     ];
 
     for (code, current_val) in checks {

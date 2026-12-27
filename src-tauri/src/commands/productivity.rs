@@ -941,7 +941,7 @@ pub fn log_habit(
     if status == "completed" {
         award_xp_and_check_achievements(&conn, "habit_log", Some(&habit_id), 10);
         let (cur, _best) = compute_habit_streak(&conn, &habit_id);
-        for (code, thresh) in [("habit_streak_7", 7), ("habit_streak_30", 30)] {
+        for (code, thresh) in [("habit_streak_7", 7), ("habit_streak_14", 14), ("habit_streak_30", 30)] {
             if cur >= thresh {
                 if let Ok((aid, xp)) = conn.query_row("SELECT id, xp_reward FROM achievements WHERE code = ?1", params![code], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) {
                     let rows = conn.execute("INSERT OR IGNORE INTO user_rewards (id, achievement_id, unlocked_at, source_info) VALUES (?1, ?2, ?3, ?4)", params![Uuid::new_v4().to_string(), aid, now_iso(), format!("streak={cur}")]).unwrap_or(0);

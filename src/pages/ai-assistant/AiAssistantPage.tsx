@@ -522,19 +522,30 @@ export default function AiAssistantPage() {
                 e.preventDefault();
                 void handleSend();
               }}
-              className="flex gap-2.5 pt-3 border-t border-[rgba(60,48,92,0.08)]"
+              className="flex items-end gap-2.5 pt-3 border-t border-[rgba(60,48,92,0.08)]"
             >
-              <input
+              <textarea
+                rows={1}
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  e.currentTarget.style.height = 'auto';
+                  e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 160)}px`;
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
                 placeholder={
                   providerMode === 'cloud_rotation'
-                    ? `Ask via API Key Rotation (${activeKeyCount} active key${activeKeyCount === 1 ? '' : 's'})...`
-                    : `Ask ${selectedModel} (stays 100% on localhost)...`
+                    ? `Ask via API Key Rotation (${activeKeyCount} active) · Shift+Enter for new line`
+                    : `Ask ${selectedModel} (localhost) · Shift+Enter for new line`
                 }
-                className="clay-input flex-1 px-4 py-2.5 text-[14px]"
+                className="clay-input flex-1 px-4 py-2.5 text-[14px] resize-none leading-relaxed max-h-40 overflow-y-auto"
               />
-              <button type="submit" disabled={streaming || !input.trim()} className="clay-btn-primary px-5 py-2.5 inline-flex items-center gap-1.5 text-[13.5px] font-bold">
+              <button type="submit" disabled={streaming || !input.trim()} className="clay-btn-primary px-5 py-2.5 inline-flex items-center gap-1.5 text-[13.5px] font-bold shrink-0">
                 <Send size={15} /> {streaming ? 'Generating...' : 'Send'}
               </button>
             </form>
