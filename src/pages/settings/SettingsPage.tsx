@@ -1,0 +1,742 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ShieldCheck,
+  Database,
+  Archive,
+  Palette,
+  Settings as SettingsIcon,
+  Sparkles,
+  Lock,
+  Download,
+  RotateCcw,
+  FolderOpen,
+  KeyRound,
+  Plus,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Zap,
+  RefreshCw,
+} from 'lucide-react';
+import { api, formatBytes, isTauri } from '@/services/api';
+import { useAppStore } from '@/stores/appStore';
+import { PageHeader, StatusPill } from '@/components/ui/Clay';
+
+interface ApiKeyRow {
+  id: string;
+  provider: string;
+  label: string;
+  key_preview: string;
+  base_url: string;
+  model_name: string;
+  priority: number;
+  is_active: boolean;
+  status: string;
+  last_error: string;
+  usage_count: number;
+  last_used_at?: string | null;
+  cooldown_until?: string | null;
+}
+
+const PROVIDER_PRESETS = [
+  { id: 'gemini', name: 'Google Gemini', base_url: 'https://generativelanguage.googleapis.com/v1beta', model_name: 'gemini-2.5-flash' },
+  { id: 'openrouter', name: 'OpenRouter', base_url: 'https://openrouter.ai/api/v1', model_name: 'meta-llama/llama-3.3-70b-instruct:free' },
+  { id: 'groq', name: 'Groq', base_url: 'https://api.groq.com/openai/v1', model_name: 'openai/gpt-oss-20b' },
+  { id: 'openai', name: 'OpenAI', base_url: 'https://api.openai.com/v1', model_name: 'gpt-4o-mini' },
+  { id: 'custom', name: 'Custom (OpenAI-compatible)', base_url: '', model_name: '' },
+];
+
+export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 'general' | 'appearance' | 'data' | 'backups' | 'ai' | 'privacy' }) {
+  const { settings, setSetting, loadSettings, toast } = useAppStore();
+  const [tab, setTab] = useState(initialTab);
+  const [storage, setStorage] = useState<{ data_root: string; db_path: string; db_size_bytes: number; backup_count: number; attachments_size_bytes: number; dpapi_active: boolean; app_lock_enabled: boolean; version: string } | null>(null);
+  const [privacy, setPrivacy] = useState<Record<string, unknown> | null>(null);
+  const [backups, setBackups] = useState<Array<{ id: string; file_path: string; size_bytes: number; encrypted: boolean; checksum_sha256: string; notes: string; created_at: string }>>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [audit, setAudit] = useState<Array<{ id: string; actor: string; action: string; entity_type: string; created_at: string }>>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeyRow[]>([]);
+  const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
+  const [formModels, setFormModels] = useState<string[]>([]);
+  const [loadingFormModels, setLoadingFormModels] = useState(false);
+  const [rowModels, setRowModels] = useState<Record<string, string[]>>({});
+  const [loadingRowModels, setLoadingRowModels] = useState<string | null>(null);
+  const [editingModel, setEditingModel] = useState<Record<string, string>>({});
+  const [keyForm, setKeyForm] = useState({
+    provider: 'gemini',
+    label: '',
+    api_key: '',
+    base_url: 'https://generativelanguage.googleapis.com/v1beta',
+    model_name: 'gemini-2.5-flash',
+  });
+  const [newDataDir, setNewDataDir] = useState('');
+  const [bakPass, setBakPass] = useState('');
+  const [restorePass, setRestorePass] = useState('');
+  const [curPin, setCurPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
+
+  const loadSystem = useCallback(async () => {
+    if (!isTauri()) return;
+    const [st, pr, bk, cnt, aud, keys] = await Promise.all([
+      api<typeof storage>('get_storage_summary').catch(() => null),
+      api<Record<string, unknown>>('get_privacy_report').catch(() => null),
+      api<typeof backups>('list_backups').catch(() => []),
+      api<Record<string, number>>('get_table_counts').catch(() => ({})),
+      api<typeof audit>('list_audit_logs', { limit: 40 }).catch(() => []),
+      api<ApiKeyRow[]>('list_api_keys').catch(() => []),
+    ]);
+    setStorage(st);
+    setPrivacy(pr);
+    setBackups(bk);
+    setCounts(cnt);
+    setAudit(aud);
+    setApiKeys(keys);
+    if (st) setNewDataDir(st.data_root);
+  }, []);
+
+  useEffect(() => { void loadSystem(); }, [loadSystem]);
+
+  return (
+    <div className="space-y-5 max-w-[1440px] mx-auto">
+      <PageHeader title="Settings & System" subtitle="Preferences, pastel clay themes, local storage, encrypted backups & privacy dashboard" />
+
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'general', label: 'General', icon: SettingsIcon },
+          { id: 'appearance', label: 'Appearance', icon: Palette },
+          { id: 'data', label: 'Data Manager', icon: Database },
+          { id: 'backups', label: 'Backups', icon: Archive },
+          { id: 'ai', label: 'AI & RAG', icon: Sparkles },
+          { id: 'privacy', label: 'Privacy & Lock', icon: ShieldCheck },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id as never)}
+            className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
+          >
+            <t.icon size={14} /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'general' && (
+        <div className="clay-card p-6 space-y-4 max-w-2xl">
+          <h2 className="text-[17px] font-extrabold text-ink">General Preferences</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Display Name</label>
+              <input value={settings.user_name || ''} onChange={(e) => void setSetting('user_name', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Initial Planning Year</label>
+              <input type="number" value={settings.planning_year || '2027'} onChange={(e) => void setSetting('planning_year', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Currency Symbol</label>
+              <input value={settings.currency_symbol || '₹'} onChange={(e) => void setSetting('currency_symbol', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Daily Water Target (ml)</label>
+              <input type="number" value={settings.daily_water_target_ml || '2500'} onChange={(e) => void setSetting('daily_water_target_ml', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
+            </div>
+          </div>
+          <label className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
+            <div>
+              <div className="text-[13.5px] font-extrabold text-ink">Enable Gamification (XP & Badges)</div>
+              <div className="text-[12px] text-ink-muted">Hide or show Achievements in the sidebar</div>
+            </div>
+            <input type="checkbox" checked={settings.gamification_enabled !== 'false'} onChange={(e) => void setSetting('gamification_enabled', String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
+          </label>
+          <div className="text-[12px] text-ink-muted">LIFE OS Desktop v{storage?.version || '1.0.0'} · Local-First SQLite + Rust/Tauri 2</div>
+        </div>
+      )}
+
+      {tab === 'appearance' && (
+        <div className="clay-card p-6 space-y-5 max-w-2xl">
+          <h2 className="text-[17px] font-extrabold text-ink">Appearance (Reference Pastel Clay System)</h2>
+          <div>
+            <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Sidebar & Primary Accent</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { id: 'lavender', label: 'Lavender (Ref)', swatch: '#BFAFDF' },
+                { id: 'peach', label: 'Soft Peach', swatch: '#F2B5A7' },
+                { id: 'mint', label: 'Sage Mint', swatch: '#A9D9BE' },
+                { id: 'sky', label: 'Pastel Sky', swatch: '#AECDF4' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => void setSetting('theme_accent', t.id)}
+                  className={`p-3 rounded-[16px] text-left transition-all ${settings.theme_accent === t.id ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/40' : 'bg-canvas-alt/65 hover:bg-canvas-alt'}`}
+                >
+                  <div className="w-full h-9 rounded-[10px] mb-2" style={{ background: t.swatch, boxShadow: 'var(--shadow-clay-icon)' }} />
+                  <div className="text-[12.5px] font-extrabold text-ink">{t.label}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Font Scale</label>
+            <div className="flex gap-2">
+              {(['compact', 'default', 'large'] as const).map((sc) => (
+                <button key={sc} onClick={() => void setSetting('font_scale', sc)} className={`px-4 py-1.5 rounded-full text-[12.5px] font-bold capitalize ${settings.font_scale === sc ? 'clay-btn-primary' : 'clay-btn-secondary'}`}>
+                  {sc}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
+            <div>
+              <div className="text-[13.5px] font-extrabold text-ink">Reduced Motion</div>
+              <div className="text-[12px] text-ink-muted">Disable spring animations including Goal Mountain climber</div>
+            </div>
+            <input type="checkbox" checked={settings.reduced_motion === 'true'} onChange={(e) => void setSetting('reduced_motion', String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
+          </label>
+        </div>
+      )}
+
+      {tab === 'data' && (
+        <div className="space-y-4">
+          <div className="clay-card p-6 space-y-4">
+            <h2 className="text-[17px] font-extrabold text-ink inline-flex items-center gap-2"><FolderOpen size={18} className="text-[#6B52D6]" /> Local Storage Directory</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[13px]">
+              <div className="p-3.5 rounded-[14px] bg-canvas-alt/65">
+                <div className="text-ink-muted font-bold text-[11.5px]">Database Size</div>
+                <div className="text-[18px] font-extrabold text-ink mt-0.5">{formatBytes(storage?.db_size_bytes ?? 0)}</div>
+              </div>
+              <div className="p-3.5 rounded-[14px] bg-canvas-alt/65">
+                <div className="text-ink-muted font-bold text-[11.5px]">Attachments</div>
+                <div className="text-[18px] font-extrabold text-ink mt-0.5">{formatBytes(storage?.attachments_size_bytes ?? 0)}</div>
+              </div>
+              <div className="p-3.5 rounded-[14px] bg-canvas-alt/65">
+                <div className="text-ink-muted font-bold text-[11.5px]">Stored Backups</div>
+                <div className="text-[18px] font-extrabold text-ink mt-0.5">{storage?.backup_count ?? 0}</div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input value={newDataDir} onChange={(e) => setNewDataDir(e.target.value)} className="clay-input flex-1 px-3.5 py-2 text-[13px] font-mono min-w-[260px]" />
+              <button
+                onClick={async () => {
+                  try {
+                    const out = await api<string>('relocate_data_directory', { newPath: newDataDir });
+                    toast(`Data directory relocated to ${out}`);
+                    await loadSystem();
+                  } catch (err) {
+                    toast(String(err), 'error');
+                  }
+                }}
+                className="clay-btn-primary px-4 py-2 text-[13px] font-bold"
+              >
+                Move Data Directory
+              </button>
+              <button
+                onClick={async () => {
+                  const p = await api<string>('export_all_json');
+                  toast(`Exported full JSON to ${p}`);
+                }}
+                className="clay-btn-secondary px-4 py-2 text-[13px] font-bold inline-flex items-center gap-1.5"
+              >
+                <Download size={14} /> Export All JSON
+              </button>
+            </div>
+          </div>
+
+          <div className="clay-card p-6">
+            <h3 className="text-[15.5px] font-extrabold text-ink mb-3">SQLite Record Counts</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {Object.entries(counts).map(([k, v]) => (
+                <div key={k} className="p-3 rounded-[12px] bg-canvas-alt/60 flex items-center justify-between text-[12.5px] font-bold">
+                  <span className="text-ink-secondary capitalize">{k.replace(/_/g, ' ')}</span>
+                  <span className="text-ink tabular-nums">{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'backups' && (
+        <div className="space-y-4">
+          <div className="clay-card p-6 space-y-3.5 max-w-2xl">
+            <h2 className="text-[17px] font-extrabold text-ink">Create Backup</h2>
+            <p className="text-[13px] text-ink-muted">Provide a passphrase to create an Argon2id + AES-256-GCM encrypted <code>.lifeosbak</code> snapshot, or leave blank for a plain SQLite backup.</p>
+            <div className="flex flex-wrap gap-2.5">
+              <input type="password" value={bakPass} onChange={(e) => setBakPass(e.target.value)} placeholder="Backup passphrase (optional but recommended)" className="clay-input flex-1 px-3.5 py-2 text-[13.5px] min-w-[240px]" />
+              <button
+                onClick={async () => {
+                  try {
+                    const res = await api<{ encrypted: boolean; size_bytes: number }>('create_db_backup', { passphrase: bakPass || null, notes: 'Manual backup' });
+                    toast(`${res.encrypted ? 'Encrypted' : 'Standard'} backup created (${formatBytes(res.size_bytes)})`);
+                    setBakPass('');
+                    await loadSystem();
+                  } catch (err) {
+                    toast(String(err), 'error');
+                  }
+                }}
+                className="clay-btn-primary px-5 py-2 text-[13px] font-bold"
+              >
+                Create Snapshot
+              </button>
+            </div>
+          </div>
+
+          <div className="clay-card p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[16px] font-extrabold text-ink">Available Backups</h3>
+              <input type="password" value={restorePass} onChange={(e) => setRestorePass(e.target.value)} placeholder="Restore passphrase (if encrypted)" className="clay-input px-3 py-1.5 text-[12.5px] w-64" />
+            </div>
+            {backups.length === 0 ? (
+              <p className="text-[13px] text-ink-muted py-4">No backups created yet.</p>
+            ) : (
+              backups.map((b) => (
+                <div key={b.id} className="p-3.5 rounded-[14px] bg-canvas-alt/65 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-extrabold text-ink truncate font-mono">{b.file_path}</div>
+                    <div className="text-[11.5px] text-ink-muted mt-0.5">
+                      {b.created_at} · {formatBytes(b.size_bytes)} · SHA256: {b.checksum_sha256.slice(0, 12)}...
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <StatusPill color={b.encrypted ? 'mint' : 'butter'}>{b.encrypted ? 'Encrypted' : 'Plain SQLite'}</StatusPill>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await api('restore_db_backup', { filePath: b.file_path, passphrase: restorePass || null });
+                          toast('Backup restored! Safety snapshot saved.');
+                          await loadSystem();
+                          window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+                        } catch (err) {
+                          toast(String(err), 'error');
+                        }
+                      }}
+                      className="clay-btn-secondary px-3 py-1.5 text-[12px] font-bold inline-flex items-center gap-1"
+                    >
+                      <RotateCcw size={13} /> Restore
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'ai' && (
+        <div className="space-y-4">
+          {/* Provider Mode Switcher */}
+          <div className="clay-card p-6 space-y-4 max-w-3xl">
+            <h2 className="text-[17px] font-extrabold text-ink">AI Provider Mode</h2>
+            <p className="text-[12.5px] text-ink-muted">
+              Local Ollama is always the default. You can optionally switch to your own encrypted API keys with automatic rotation when a key hits rate limits or runs out of quota.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                onClick={() => void setSetting('ai_provider_mode', 'ollama')}
+                className={`p-4 rounded-[16px] text-left transition-all ${(settings.ai_provider_mode || 'ollama') === 'ollama' ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/50' : 'bg-canvas-alt/65 hover:bg-canvas-alt'}`}
+              >
+                <div className="text-[14px] font-extrabold text-ink">Local Ollama (Default)</div>
+                <div className="text-[12px] text-ink-secondary mt-0.5">100% offline on loopback 127.0.0.1:11434</div>
+              </button>
+              <button
+                onClick={() => void setSetting('ai_provider_mode', 'cloud_rotation')}
+                className={`p-4 rounded-[16px] text-left transition-all ${settings.ai_provider_mode === 'cloud_rotation' ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/50' : 'bg-canvas-alt/65 hover:bg-canvas-alt'}`}
+              >
+                <div className="text-[14px] font-extrabold text-ink inline-flex items-center gap-1.5"><KeyRound size={15} className="text-[#6B52D6]" /> API Key Rotation</div>
+                <div className="text-[12px] text-ink-secondary mt-0.5">Gemini, OpenRouter, Groq &amp; custom keys ({apiKeys.filter((k) => k.is_active).length} active)</div>
+              </button>
+            </div>
+          </div>
+
+          {/* API Key Manager & Rotation Queue */}
+          <div className="clay-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[17px] font-extrabold text-ink inline-flex items-center gap-2"><KeyRound size={18} className="text-[#6B52D6]" /> API Keys &amp; Automatic Rotation</h2>
+                <p className="text-[12.5px] text-ink-muted">Keys are encrypted locally using Windows DPAPI + AES-256-GCM. If a key returns 429/quota/auth error, LIFE OS automatically rotates to the next active key below.</p>
+              </div>
+              {apiKeys.length > 0 && (
+                <button
+                  onClick={async () => {
+                    await api('reset_api_key_status', { id: null });
+                    toast('All key statuses reset to Ready');
+                    await loadSystem();
+                  }}
+                  className="clay-btn-secondary px-3.5 py-1.5 text-[12px] font-bold inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw size={13} /> Reset All Statuses
+                </button>
+              )}
+            </div>
+
+            {/* Add Key Form */}
+            <form
+              className="p-4 rounded-[18px] bg-canvas-alt/60 space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await api('add_api_key', {
+                    input: {
+                      provider: keyForm.provider,
+                      label: keyForm.label,
+                      api_key: keyForm.api_key,
+                      base_url: keyForm.base_url,
+                      model_name: keyForm.model_name,
+                      is_active: true,
+                    },
+                  });
+                  toast('API key encrypted & added to rotation queue!');
+                  setKeyForm({ ...keyForm, label: '', api_key: '' });
+                  await loadSystem();
+                } catch (err) {
+                  toast(String(err), 'error');
+                }
+              }}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <select
+                  value={keyForm.provider}
+                  onChange={(e) => {
+                    const p = PROVIDER_PRESETS.find((x) => x.id === e.target.value) || PROVIDER_PRESETS[0];
+                    setKeyForm({ ...keyForm, provider: p.id, base_url: p.base_url, model_name: p.model_name });
+                  }}
+                  className="clay-input px-3 py-2 text-[13px] font-bold"
+                >
+                  {PROVIDER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+                <input
+                  value={keyForm.label}
+                  onChange={(e) => setKeyForm({ ...keyForm, label: e.target.value })}
+                  placeholder="Label (e.g., Gemini Key #1)"
+                  className="clay-input px-3 py-2 text-[13px]"
+                />
+                <input
+                  required
+                  type="password"
+                  value={keyForm.api_key}
+                  onChange={(e) => setKeyForm({ ...keyForm, api_key: e.target.value })}
+                  placeholder="Paste secret API key..."
+                  className="clay-input px-3 py-2 text-[13px] font-mono lg:col-span-2"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className="flex gap-1.5 lg:col-span-2">
+                  <input
+                    required
+                    list="add-key-models"
+                    value={keyForm.model_name}
+                    onChange={(e) => setKeyForm({ ...keyForm, model_name: e.target.value })}
+                    placeholder="Model (click Fetch Models to pick live)"
+                    className="clay-input flex-1 px-3 py-2 text-[13px] font-mono min-w-0"
+                  />
+                  <datalist id="add-key-models">
+                    {formModels.map((m) => <option key={m} value={m} />)}
+                  </datalist>
+                  <button
+                    type="button"
+                    disabled={loadingFormModels || !keyForm.api_key.trim()}
+                    onClick={async () => {
+                      setLoadingFormModels(true);
+                      try {
+                        const list = await api<string[]>('fetch_provider_models_raw', {
+                          provider: keyForm.provider,
+                          baseUrl: keyForm.base_url,
+                          apiKey: keyForm.api_key,
+                        });
+                        setFormModels(list);
+                        if (list.length > 0 && !list.includes(keyForm.model_name)) {
+                          setKeyForm((prev) => ({ ...prev, model_name: list[0] }));
+                        }
+                        toast(`Loaded ${list.length} live models!`);
+                      } catch (err) {
+                        toast(String(err), 'error');
+                      } finally {
+                        setLoadingFormModels(false);
+                      }
+                    }}
+                    className="clay-btn-secondary px-3 py-2 text-[12px] font-bold shrink-0 disabled:opacity-50"
+                  >
+                    {loadingFormModels ? 'Loading...' : 'Fetch Models'}
+                  </button>
+                </div>
+                <input
+                  required
+                  value={keyForm.base_url}
+                  onChange={(e) => setKeyForm({ ...keyForm, base_url: e.target.value })}
+                  placeholder="Base URL (https://...)"
+                  className="clay-input px-3 py-2 text-[13px] font-mono"
+                />
+                <button type="submit" className="clay-btn-primary px-4 py-2 text-[13px] font-bold inline-flex items-center justify-center gap-1.5">
+                  <Plus size={15} /> Add Key to Rotation
+                </button>
+              </div>
+              {formModels.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-[11.5px] font-bold text-ink-muted">Live models from key:</span>
+                  <select
+                    value={keyForm.model_name}
+                    onChange={(e) => setKeyForm({ ...keyForm, model_name: e.target.value })}
+                    className="clay-input px-3 py-1 text-[12px] font-mono max-w-md"
+                  >
+                    {formModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+              )}
+            </form>
+
+            {/* Rotation Queue List */}
+            {apiKeys.length === 0 ? (
+              <p className="text-[13px] text-ink-muted py-4 text-center">No external API keys added. Add multiple keys above to enable automatic failover rotation.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {apiKeys.map((k, idx) => {
+                  const statusColor = !k.is_active
+                    ? 'lavender'
+                    : k.status === 'active' || k.status === 'ready'
+                    ? 'mint'
+                    : k.status === 'rate_limited'
+                    ? 'butter'
+                    : 'peach';
+                  return (
+                    <div key={k.id} className={`p-3.5 rounded-[16px] flex flex-wrap items-center justify-between gap-3 ${k.is_active ? 'bg-canvas-alt/70' : 'bg-canvas-alt/35 opacity-70'}`}>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-7 h-7 rounded-full bg-white text-[12px] font-extrabold text-[#5B43C4] flex items-center justify-center shadow-sm shrink-0">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[13.5px] font-extrabold text-ink">{k.label}</span>
+                            <StatusPill color="sky">{k.provider}</StatusPill>
+                            <StatusPill color={statusColor}>{!k.is_active ? 'disabled' : k.status.replace('_', ' ')}</StatusPill>
+                          </div>
+                          <div className="text-[11.5px] text-ink-muted font-mono truncate mt-0.5">
+                            {k.key_preview} · {k.model_name} · used {k.usage_count}×
+                          </div>
+                          {k.last_error && (
+                            <div className="text-[11px] text-[#A32D27] truncate max-w-lg mt-0.5">{k.last_error}</div>
+                          )}
+                          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                            {rowModels[k.id] && rowModels[k.id].length > 0 ? (
+                              <select
+                                value={editingModel[k.id] ?? k.model_name}
+                                onChange={(e) => setEditingModel((prev) => ({ ...prev, [k.id]: e.target.value }))}
+                                className="clay-input px-2.5 py-1 text-[11.5px] font-mono max-w-xs"
+                              >
+                                {rowModels[k.id].map((m) => <option key={m} value={m}>{m}</option>)}
+                              </select>
+                            ) : (
+                              <input
+                                value={editingModel[k.id] ?? k.model_name}
+                                onChange={(e) => setEditingModel((prev) => ({ ...prev, [k.id]: e.target.value }))}
+                                className="clay-input px-2.5 py-1 text-[11.5px] font-mono w-56"
+                                placeholder="Model ID"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              disabled={loadingRowModels === k.id}
+                              onClick={async () => {
+                                setLoadingRowModels(k.id);
+                                try {
+                                  const list = await api<string[]>('fetch_api_key_models', { id: k.id });
+                                  setRowModels((p) => ({ ...p, [k.id]: list }));
+                                  if (list.length > 0 && !list.includes(editingModel[k.id] ?? k.model_name)) {
+                                    setEditingModel((p) => ({ ...p, [k.id]: list[0] }));
+                                  }
+                                  toast(`Found ${list.length} models on ${k.label}!`);
+                                } catch (err) {
+                                  toast(String(err), 'error');
+                                } finally {
+                                  setLoadingRowModels(null);
+                                }
+                              }}
+                              className="clay-btn-secondary px-2.5 py-1 text-[11px] font-bold"
+                            >
+                              {loadingRowModels === k.id ? 'Fetching...' : 'Fetch Models'}
+                            </button>
+                            {(editingModel[k.id] !== undefined && editingModel[k.id] !== k.model_name) && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await api('update_api_key', { id: k.id, modelName: editingModel[k.id] });
+                                  await api('reset_api_key_status', { id: k.id });
+                                  toast(`Updated model to ${editingModel[k.id]} & reset status`);
+                                  await loadSystem();
+                                }}
+                                className="clay-btn-primary px-2.5 py-1 text-[11px] font-bold"
+                              >
+                                Save Model
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          onClick={async () => {
+                            if (idx === 0) return;
+                            const ids = apiKeys.map((x) => x.id);
+                            [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+                            await api('reorder_api_keys', { orderedIds: ids });
+                            await loadSystem();
+                          }}
+                          disabled={idx === 0}
+                          className="w-7 h-7 rounded-full bg-white flex items-center justify-center disabled:opacity-35"
+                          title="Move up in rotation order"
+                        >
+                          <ArrowUp size={13} />
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (idx === apiKeys.length - 1) return;
+                            const ids = apiKeys.map((x) => x.id);
+                            [ids[idx + 1], ids[idx]] = [ids[idx], ids[idx + 1]];
+                            await api('reorder_api_keys', { orderedIds: ids });
+                            await loadSystem();
+                          }}
+                          disabled={idx === apiKeys.length - 1}
+                          className="w-7 h-7 rounded-full bg-white flex items-center justify-center disabled:opacity-35"
+                          title="Move down in rotation order"
+                        >
+                          <ArrowDown size={13} />
+                        </button>
+                        <button
+                          disabled={testingKeyId === k.id}
+                          onClick={async () => {
+                            setTestingKeyId(k.id);
+                            try {
+                              const res = await api<{ ok: boolean; reply?: string; error?: string }>('test_api_key', { id: k.id });
+                              toast(res.ok ? `${k.label} works! (${res.reply})` : `${k.label} failed: ${res.error}`, res.ok ? 'success' : 'error');
+                              await loadSystem();
+                            } catch (err) {
+                              toast(String(err), 'error');
+                            } finally {
+                              setTestingKeyId(null);
+                            }
+                          }}
+                          className="clay-btn-secondary px-2.5 py-1 text-[11.5px] font-bold inline-flex items-center gap-1"
+                        >
+                          <Zap size={12} /> {testingKeyId === k.id ? 'Testing...' : 'Test'}
+                        </button>
+                        <button
+                          onClick={async () => {
+                            await api('update_api_key', { id: k.id, isActive: !k.is_active });
+                            await loadSystem();
+                          }}
+                          className="clay-btn-secondary px-2.5 py-1 text-[11.5px] font-bold"
+                        >
+                          {k.is_active ? 'Pause' : 'Enable'}
+                        </button>
+                        <button
+                          onClick={async () => {
+                            await api('delete_api_key', { id: k.id });
+                            toast('API key removed');
+                            await loadSystem();
+                          }}
+                          className="w-7 h-7 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]"
+                          title="Delete key"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Ollama & Data Permissions */}
+          <div className="clay-card p-6 space-y-4 max-w-3xl">
+            <h2 className="text-[17px] font-extrabold text-ink">Local Ollama &amp; Permissions</h2>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Ollama Base URL (Loopback Only)</label>
+              <input
+                value={settings.ollama_url || 'http://127.0.0.1:11434'}
+                onChange={(e) => void setSetting('ollama_url', e.target.value)}
+                className="clay-input w-full px-3.5 py-2 text-[13.5px] font-mono"
+              />
+            </div>
+            {[
+              { key: 'ai_access_notes', label: 'Allow AI to index & search non-excluded Notes' },
+              { key: 'ai_access_finance', label: 'Allow AI Finance Analyst (exact integer summaries)' },
+              { key: 'ai_access_journal', label: 'Allow AI to read journal entries marked AI-Allowed' },
+              { key: 'ai_memory_enabled', label: 'Enable local AI memory preferences' },
+            ].map((opt) => (
+              <label key={opt.key} className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
+                <span className="text-[13px] font-bold text-ink">{opt.label}</span>
+                <input type="checkbox" checked={settings[opt.key] === 'true'} onChange={(e) => void setSetting(opt.key, String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
+              </label>
+            ))}
+            <button
+              onClick={async () => {
+                await api('clear_rag_index');
+                toast('Local vector index cleared');
+              }}
+              className="clay-btn-secondary px-4 py-2 text-[12.5px] font-bold text-[#A32D27]"
+            >
+              Clear Vector RAG Index
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'privacy' && (
+        <div className="space-y-4">
+          <div className="clay-card p-6 space-y-3">
+            <h2 className="text-[17px] font-extrabold text-ink inline-flex items-center gap-2"><ShieldCheck size={18} className="text-[#1F6B43]" /> Privacy & Security Status</h2>
+            <div className="flex flex-wrap gap-2">
+              <StatusPill color="mint">Zero Telemetry</StatusPill>
+              <StatusPill color="mint">No Cloud Sync</StatusPill>
+              <StatusPill color="mint">Loopback-Only AI</StatusPill>
+              <StatusPill color={storage?.dpapi_active ? 'mint' : 'butter'}>
+                {storage?.dpapi_active ? 'Windows DPAPI Active' : 'Dev Key Protection'}
+              </StatusPill>
+              <StatusPill color={settings.journal_encrypt_at_rest !== 'false' ? 'mint' : 'peach'}>
+                AES-256-GCM Journal Encryption
+              </StatusPill>
+            </div>
+            <p className="text-[12.5px] text-ink-secondary leading-relaxed">{String(privacy?.note || '')}</p>
+          </div>
+
+          <div className="clay-card p-6 space-y-3 max-w-xl">
+            <h3 className="text-[15.5px] font-extrabold text-ink inline-flex items-center gap-2"><Lock size={16} className="text-[#6B52D6]" /> App Lock Passphrase</h3>
+            <p className="text-[12.5px] text-ink-muted">Hashed locally with Argon2id. Leave New Passphrase blank to disable app lock.</p>
+            {storage?.app_lock_enabled && (
+              <input type="password" value={curPin} onChange={(e) => setCurPin(e.target.value)} placeholder="Current passphrase" className="clay-input w-full px-3.5 py-2 text-[13.5px]" />
+            )}
+            <input type="password" value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="New passphrase (min 4 chars)" className="clay-input w-full px-3.5 py-2 text-[13.5px]" />
+            <button
+              onClick={async () => {
+                try {
+                  await api('set_app_lock_passphrase', { currentPassphrase: curPin || null, newPassphrase: newPin });
+                  setCurPin('');
+                  setNewPin('');
+                  toast(newPin.trim() ? 'App lock updated!' : 'App lock disabled');
+                  await loadSettings();
+                  await loadSystem();
+                } catch (err) {
+                  toast(String(err), 'error');
+                }
+              }}
+              className="clay-btn-primary px-5 py-2 text-[13px] font-bold"
+            >
+              Save Passphrase
+            </button>
+          </div>
+
+          <div className="clay-card p-5 space-y-2">
+            <h3 className="text-[15.5px] font-extrabold text-ink">Local Audit Log</h3>
+            <div className="space-y-1.5 max-h-60 overflow-y-auto">
+              {audit.map((a) => (
+                <div key={a.id} className="flex items-center justify-between text-[12px] p-2 rounded-[10px] bg-canvas-alt/55">
+                  <span className="font-bold text-ink">{a.action} <span className="text-ink-muted font-normal">({a.actor} · {a.entity_type})</span></span>
+                  <span className="text-ink-muted font-mono text-[11px]">{a.created_at}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
