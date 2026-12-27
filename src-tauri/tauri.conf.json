@@ -28,6 +28,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis", "msi"],
     "icon": [
       "icons/32x32.png",
@@ -39,6 +40,15 @@
       "nsis": {
         "installMode": "currentUser"
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "active": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA0QkIxNkQzODE1RDk3NDYKUldSR2wxMkIweGE3Qk1TLzJQdklmT1cyUERRTTdJM00xQnBOTjAxSHY1ZEZQK3FOTllHSERWUEMK",
+      "endpoints": [
+        "https://github.com/Rajdeep-Mudiar/Desktop_Planner/releases/latest/download/latest.json"
+      ]
     }
   }
 }

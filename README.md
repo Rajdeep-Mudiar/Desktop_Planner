@@ -70,6 +70,24 @@ Default directory: `D:\LIFE_OS_DATA\` (configurable in **Settings → Data Manag
 
 To restore a backup: open **Backups**, enter your passphrase if encrypted, and click **Restore**. LIFE OS automatically creates a `pre_restore_*.db` safety snapshot before replacing the active database.
 
+## Publishing Auto-Updates (GitHub Releases)
+
+LIFE OS includes **signed in-app auto-updates** via Tauri 2 (`tauri-plugin-updater` + `tauri-plugin-process`) pointing to:
+`https://github.com/Rajdeep-Mudiar/Desktop_Planner/releases/latest/download/latest.json`
+
+Whenever you want every installed user's desktop app to show **Update Available → Update Now**:
+
+1. **One-time setup**: Add your private signing key (`C:\Users\Rajdeep\.tauri\lifeos.key` contents — keep it secret, never commit it!) as a GitHub Actions secret named `TAURI_SIGNING_PRIVATE_KEY` in **Repo Settings → Secrets and variables → Actions**.
+2. **Release a new version**:
+   - Bump `"version"` in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` (e.g. `1.0.0` → `1.0.1`).
+   - Commit, tag, and push:
+     ```bash
+     git tag v1.0.1
+     git push origin main --tags
+     ```
+3. GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) automatically builds the signed Windows installer + `latest.json` and publishes a GitHub Release.
+4. Every installed copy checks on launch (toggleable in **Settings → General**) or via **Check for Updates**, downloads the verified update, installs it, and relaunches without touching user data in `D:\LIFE_OS_DATA\`.
+
 ## Known Limitations
 
 - Whole-file SQLCipher encryption is omitted in favor of bundled SQLite 3 + DPAPI-protected AES-256-GCM field encryption for journal entries and Argon2id+AES-256-GCM encrypted `.lifeosbak` backups (for full-disk DB encryption on Windows, store `D:\LIFE_OS_DATA\` on a BitLocker volume).

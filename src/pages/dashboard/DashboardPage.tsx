@@ -97,6 +97,7 @@ export default function DashboardPage() {
   });
   const [widgets, setWidgets] = useState<WidgetCfg[]>(DEFAULT_WIDGETS);
   const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [taskTab, setTaskTab] = useState<'today' | 'tomorrow' | 'open'>('today');
 
   const loadAll = useCallback(async () => {
     if (!isTauri()) return;
@@ -148,10 +149,16 @@ export default function DashboardPage() {
   }, [clock]);
 
   const today = todayStr();
-  const todayTasks = useMemo(
-    () => tasks.filter((t) => t.due_date === today || (t.status !== 'done' && !t.due_date)).slice(0, 6),
-    [tasks, today],
-  );
+  const tomorrow = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }, []);
+  const displayedTasks = useMemo(() => {
+    if (taskTab === 'tomorrow') return tasks.filter((t) => t.due_date === tomorrow).slice(0, 6);
+    if (taskTab === 'open') return tasks.filter((t) => t.status !== 'done').slice(0, 6);
+    return tasks.filter((t) => t.due_date === today || (t.status !== 'done' && !t.due_date)).slice(0, 6);
+  }, [tasks, taskTab, today, tomorrow]);
   const upcomingEvents = useMemo(
     () => events.filter((e) => e.start_at.slice(0, 10) >= today).slice(0, 4),
     [events, today],
@@ -324,19 +331,36 @@ export default function DashboardPage() {
       case 'tasks_calendar':
         return (
           <section key="tasks_calendar" className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Today's Tasks */}
+            {/* Today's / Tomorrow's Tasks */}
             <div className="clay-card p-5 lg:col-span-2 flex flex-col">
-              <div className="flex items-center justify-between mb-3.5">
-                <h2 className="text-[16.5px] font-extrabold text-ink">Today&apos;s Tasks</h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-[16.5px] font-extrabold text-ink">Tasks</h2>
+                  <div className="flex bg-canvas-alt p-0.5 rounded-full text-[11px] font-bold">
+                    {([
+                      { id: 'today', label: 'Today' },
+                      { id: 'tomorrow', label: 'Tomorrow' },
+                      { id: 'open', label: 'All Open' },
+                    ] as const).map((tab) => (
+                      <button
+                        key={tab.id}
+                        onClick={() => setTaskTab(tab.id)}
+                        className={`px-2.5 py-0.5 rounded-full transition-colors ${taskTab === tab.id ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted hover:text-ink'}`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <button onClick={() => navigate('/tasks')} className="text-[12.5px] font-bold text-[#6B52D6] hover:underline">
                   View All
                 </button>
               </div>
-              {todayTasks.length === 0 ? (
+              {displayedTasks.length === 0 ? (
                 <EmptyState
                   icon={CheckSquare}
-                  title="No tasks scheduled for today"
-                  description="Capture your priorities for today and watch your progress build smoothly."
+                  title={taskTab === 'tomorrow' ? 'No tasks scheduled for tomorrow' : 'No tasks scheduled here'}
+                  description="Capture your priorities and watch your progress build smoothly."
                   action={
                     <button onClick={() => navigate('/tasks')} className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
                       <Plus size={14} /> Add Task
@@ -345,7 +369,7 @@ export default function DashboardPage() {
                 />
               ) : (
                 <div className="divide-y divide-[rgba(60,48,92,0.06)]">
-                  {todayTasks.map((t) => {
+                  {displayedTasks.map((t) => {
                     const pColor: PastelColor = t.priority === 'urgent' || t.priority === 'high' ? 'peach' : t.priority === 'low' ? 'mint' : 'lavender';
                     return (
                       <div key={t.id} className="flex items-center justify-between gap-3 py-2.5">

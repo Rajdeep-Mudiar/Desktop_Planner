@@ -441,6 +441,20 @@ pub fn default_model_for_provider(provider: &str) -> &'static str {
     }
 }
 
+fn model_rank(id: &str) -> (u8, String) {
+    let l = id.to_lowercase();
+    let score = if l.contains("gemini-2.5-flash") || l.contains("gemini-2.5-pro") || l.contains("gpt-oss-120b") || l.contains("gpt-4o-mini") || l.contains("llama-4") || l.contains("llama-3.3") {
+        0
+    } else if l.contains("gpt-oss-20b") || l.contains("qwen") || l.contains("llama-3.1") || l.contains("gemini-2.0-flash") || l.contains("deepseek") || l.contains("mistral") {
+        1
+    } else if l.contains("allam") || l.contains("compound") || l.contains("safeguard") || l.contains("orpheus") {
+        9
+    } else {
+        5
+    };
+    (score, l)
+}
+
 pub async fn fetch_provider_models(
     provider: &str,
     base_url: &str,
@@ -491,7 +505,7 @@ pub async fn fetch_provider_models(
                 }
             }
         }
-        models.sort();
+        models.sort_by_key(|m| model_rank(m));
         Ok(models)
     } else {
         let url = if base.ends_with("/models") {
@@ -524,7 +538,7 @@ pub async fn fetch_provider_models(
                 }
             }
         }
-        models.sort();
+        models.sort_by_key(|m| model_rank(m));
         Ok(models)
     }
 }

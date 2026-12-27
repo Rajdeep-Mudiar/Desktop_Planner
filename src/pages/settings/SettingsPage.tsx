@@ -17,7 +17,10 @@ import {
   ArrowDown,
   Zap,
   RefreshCw,
+  DownloadCloud,
 } from 'lucide-react';
+import { check } from '@tauri-apps/plugin-updater';
+import { relaunch } from '@tauri-apps/plugin-process';
 import { api, formatBytes, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PageHeader, StatusPill } from '@/components/ui/Clay';
@@ -73,6 +76,8 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
   const [restorePass, setRestorePass] = useState('');
   const [curPin, setCurPin] = useState('');
   const [newPin, setNewPin] = useState('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState('');
 
   useEffect(() => { setTab(initialTab); }, [initialTab]);
 
@@ -148,7 +153,47 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
             </div>
             <input type="checkbox" checked={settings.gamification_enabled !== 'false'} onChange={(e) => void setSetting('gamification_enabled', String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
           </label>
-          <div className="text-[12px] text-ink-muted">LIFE OS Desktop v{storage?.version || '1.0.0'} · Local-First SQLite + Rust/Tauri 2</div>
+          <label className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
+            <div>
+              <div className="text-[13.5px] font-extrabold text-ink">Auto-Check for Updates on Launch</div>
+              <div className="text-[12px] text-ink-muted">Checks static GitHub release manifest only — sends zero personal data</div>
+            </div>
+            <input type="checkbox" checked={settings.auto_check_updates !== 'false'} onChange={(e) => void setSetting('auto_check_updates', String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
+          </label>
+          <div className="p-4 rounded-[14px] bg-lavender-tint/45 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-[13px] font-extrabold text-ink">LIFE OS Desktop v{storage?.version || '1.0.0'}</div>
+              <div className="text-[12px] text-ink-muted">{updateMsg || 'Signed Tauri 2 auto-updates via GitHub Releases'}</div>
+            </div>
+            <button
+              type="button"
+              disabled={checkingUpdate}
+              onClick={async () => {
+                setCheckingUpdate(true);
+                setUpdateMsg('Checking for updates...');
+                try {
+                  const found = await check();
+                  if (!found) {
+                    setUpdateMsg('You are on the latest version!');
+                    toast('You are already up to date!');
+                  } else {
+                    setUpdateMsg(`Downloading v${found.version}...`);
+                    await found.downloadAndInstall();
+                    await relaunch();
+                  }
+                } catch (err) {
+                  const msg = String(err);
+                  setUpdateMsg(msg.includes('404') || msg.includes('fetch') ? 'No release published yet or offline.' : msg);
+                } finally {
+                  setCheckingUpdate(false);
+                }
+              }}
+              className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <DownloadCloud size={14} /> {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+            </button>
+          </div>
+          <div className="text-[12px] text-ink-muted">Local-First SQLite + Rust/Tauri 2 · Data Root: <span className="font-mono">{storage?.data_root || 'D:\\LIFE_OS_DATA'}</span></div>
         </div>
       )}
 

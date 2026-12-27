@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { listen } from '@tauri-apps/api/event';
@@ -49,20 +50,31 @@ const MODES = [
   { id: 'coder', label: 'Coding', prompt: 'Help me design a clean, efficient algorithm.' },
 ];
 
-function extractToolBlock(content: string): { tool: string; args: Record<string, unknown> } | null {
-  const m = content.match(/```lifeos_tool\s*([\s\S]*?)```/);
-  if (!m) return null;
-  try {
-    const parsed = JSON.parse(m[1].trim());
-    if (parsed && typeof parsed.tool === 'string' && parsed.args) return parsed;
-  } catch {
-    return null;
+function extractToolBlocks(content: string): Array<{ tool: string; args: Record<string, unknown> }> {
+  const results: Array<{ tool: string; args: Record<string, unknown> }> = [];
+  const regex = /```(?:lifeos_tool|json)\s*([\s\S]*?)```/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(content)) !== null) {
+    try {
+      const parsed = JSON.parse(m[1].trim());
+      if (parsed && typeof parsed.tool === 'string' && parsed.args && typeof parsed.args === 'object') {
+        results.push(parsed);
+      }
+    } catch {
+      /* ignore non-tool JSON blocks */
+    }
   }
-  return null;
+  return results;
+}
+
+function claimsTaskCreatedWithoutTool(content: string, toolCount: number): boolean {
+  if (toolCount > 0) return false;
+  return /(i have created|have been created|i'?ve created|i created|tasks? (?:are|have been|will be) saved|added (?:your|the) tasks?)/i.test(content);
 }
 
 export default function AiAssistantPage() {
   const { settings, setSetting, toast } = useAppStore();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<'chat' | 'memory' | 'tools' | 'voice'>('chat');
   const [ollama, setOllama] = useState<OllamaStatus | null>(null);
   const [activeKeyCount, setActiveKeyCount] = useState(0);
@@ -419,7 +431,8 @@ export default function AiAssistantPage() {
               )}
 
               {messages.map((m) => {
-                const toolCall = m.role === 'assistant' ? extractToolBlock(m.content) : null;
+                const toolCalls = m.role === 'assistant' ? extractToolBlocks(m.content) : [];
+                const falseClaim = m.role === 'assistant' && claimsTaskCreatedWithoutTool(m.content, toolCalls.length);
                 return (
                   <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                     <div
@@ -439,20 +452,41 @@ export default function AiAssistantPage() {
                               ))}
                             </div>
                           )}
-                          {toolCall && (
-                            <div className="mt-3 p-3 rounded-[12px] bg-white shadow-sm">
-                              <div className="text-[11.5px] font-extrabold text-[#5B43C4] mb-1">Proposed Action: {toolCall.tool}</div>
-                              <pre className="text-[11px] font-mono bg-canvas-alt p-2 rounded-[8px] mb-2 overflow-x-auto">{JSON.stringify(toolCall.args, null, 2)}</pre>
-                              {resolvedTools[m.id] ? (
-                                <StatusPill color="mint">{resolvedTools[m.id]}</StatusPill>
-                              ) : (
-                                <div className="flex gap-2">
-                                  <button onClick={() => handleToolAction(m.id, toolCall.tool, toolCall.args, true)} className="clay-btn-primary px-3 py-1 text-[11.5px] font-bold">Approve & Run</button>
-                                  <button onClick={() => handleToolAction(m.id, toolCall.tool, toolCall.args, false)} className="clay-btn-secondary px-3 py-1 text-[11.5px] font-bold">Decline</button>
-                                </div>
-                              )}
+                          {falseClaim && (
+                            <div className="mt-3 p-3 rounded-[12px] bg-butter-tint text-butter-dark text-[12px] font-bold flex items-start gap-2">
+                              <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+                              <div>
+                                Nothing was actually saved to your database because this model did not emit a structured <code>lifeos_tool</code> action. Switch to a stronger model (e.g., <code>openai/gpt-oss-20b</code>, <code>llama-3.3</code>, <code>qwen</code>, or <code>gemini-2.5-flash</code>) in Settings → AI &amp; RAG, or add tasks directly via <strong>+ Quick Add</strong>.
+                              </div>
                             </div>
                           )}
+                          {toolCalls.map((tc, tIdx) => {
+                            const key = `${m.id}-${tIdx}`;
+                            const batchCount = tc.tool === 'create_tasks' && Array.isArray(tc.args.tasks) ? tc.args.tasks.length : 0;
+                            return (
+                              <div key={key} className="mt-3 p-3 rounded-[12px] bg-white shadow-sm">
+                                <div className="text-[11.5px] font-extrabold text-[#5B43C4] mb-1">
+                                  Proposed Action: {tc.tool}{batchCount > 0 ? ` (${batchCount} tasks)` : ''}
+                                </div>
+                                <pre className="text-[11px] font-mono bg-canvas-alt p-2 rounded-[8px] mb-2 overflow-x-auto">{JSON.stringify(tc.args, null, 2)}</pre>
+                                {resolvedTools[key] ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <StatusPill color="mint">{resolvedTools[key]}</StatusPill>
+                                    <button onClick={() => navigate('/tasks')} className="text-[11.5px] font-bold text-[#6B52D6] hover:underline">
+                                      View in Tasks →
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex gap-2">
+                                    <button onClick={() => handleToolAction(key, tc.tool, tc.args, true)} className="clay-btn-primary px-3 py-1 text-[11.5px] font-bold">
+                                      {batchCount > 0 ? `Approve & Create ${batchCount} Tasks` : 'Approve & Run'}
+                                    </button>
+                                    <button onClick={() => handleToolAction(key, tc.tool, tc.args, false)} className="clay-btn-secondary px-3 py-1 text-[11.5px] font-bold">Decline</button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                           <div className="mt-2 flex items-center justify-between text-[10.5px] text-ink-muted">
                             <span>{m.model || selectedModel}</span>
                             <button

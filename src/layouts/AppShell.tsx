@@ -34,6 +34,7 @@ import {
 import { useAppStore } from '@/stores/appStore';
 import { api, isTauri } from '@/services/api';
 import { GlobalSearchModal, QuickAddModal, ToastStack, AppLockOverlay } from '@/components/GlobalOverlays';
+import { UpdateBanner } from '@/components/UpdateBanner';
 
 interface NavGroup {
   label: string;
@@ -365,6 +366,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <GlobalSearchModal />
       <QuickAddModal />
       <ToastStack />
+      <UpdateBanner />
       <AppLockOverlay />
     </div>
   );

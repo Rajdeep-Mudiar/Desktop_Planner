@@ -173,6 +173,7 @@ pub fn seed_defaults(conn: &Connection) -> AppResult<()> {
         ("notifications_enabled", "true"),
         ("auto_backup_enabled", "false"),
         ("minimize_to_tray", "true"),
+        ("auto_check_updates", "true"),
         ("app_lock_hash", ""),
         ("onboarding_done", "true"),
     ];
