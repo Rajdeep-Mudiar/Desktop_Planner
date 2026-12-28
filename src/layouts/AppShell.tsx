@@ -153,15 +153,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Brand Row */}
         <div className={`flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'} pt-4 pb-3`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-10 h-10 rounded-[14px] flex items-center justify-center shrink-0"
+            <img
+              src={settings.profile_avatar === 'girl' ? '/assets/avatar-girl.png' : '/assets/avatar-boy.png'}
+              alt="LIFE OS"
+              className="w-10 h-10 rounded-[13px] shrink-0 object-cover"
               style={{
-                background: 'linear-gradient(145deg, #FFFDFB, #EFEAFD)',
-                boxShadow: '0 6px 14px -3px rgba(58, 42, 102, 0.25), inset 0 2px 2px #FFFFFF',
+                boxShadow: '0 6px 14px -3px rgba(58, 42, 102, 0.25)',
               }}
-            >
-              <Sparkles size={20} className="text-[#6B52D6]" strokeWidth={2.4} />
-            </div>
+            />
             {!sidebarCollapsed && (
               <div className="min-w-0">
                 <div className="font-display font-extrabold text-[17px] leading-tight text-[#231D36] tracking-tight">LIFE OS</div>
@@ -344,12 +343,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="hidden sm:flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full clay-btn-secondary"
               title="Profile & Settings"
             >
-              <span
-                className="w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-extrabold text-white"
-                style={{ background: 'linear-gradient(145deg, #8B73E8, #6B52D6)' }}
-              >
-                {(settings.user_name || 'F').charAt(0).toUpperCase()}
-              </span>
+              {settings.profile_avatar === 'boy' || settings.profile_avatar === 'girl' ? (
+                <img
+                  src={settings.profile_avatar === 'girl' ? '/assets/avatar-girl.png' : '/assets/avatar-boy.png'}
+                  alt={settings.user_name || 'Profile'}
+                  className="w-7 h-7 rounded-full object-cover"
+                />
+              ) : (
+                <span
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-extrabold text-white"
+                  style={{ background: 'linear-gradient(145deg, #8B73E8, #6B52D6)' }}
+                >
+                  {(settings.user_name || 'F').charAt(0).toUpperCase()}
+                </span>
+              )}
               <span className="text-[12.5px] font-extrabold text-ink max-w-[90px] truncate">
                 {settings.user_name || 'Friend'}
               </span>

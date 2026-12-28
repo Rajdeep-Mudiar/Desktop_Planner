@@ -1,9 +1,43 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Trash2, Calendar as CalIcon } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+  Edit3,
+  Calendar as CalIcon,
+  CheckCircle2,
+  Circle,
+  Clock,
+  MapPin,
+} from 'lucide-react';
 import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PASTEL_STYLES, type CalendarEvent, type PastelColor, type Task } from '@/types';
-import { ColorPicker, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+import { ColorPicker, ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+
+const DEFAULT_EVENT_FORM = (date: string) => ({
+  title: '',
+  description: '',
+  calendar_type: 'personal',
+  color: 'sky' as PastelColor,
+  start_date: date,
+  start_time: '10:00',
+  end_time: '11:00',
+  all_day: false,
+  location: '',
+  recurrence_frequency: 'none',
+});
+
+const DEFAULT_TASK_FORM = (date: string) => ({
+  title: '',
+  description: '',
+  priority: 'medium' as Task['priority'],
+  category: 'Personal',
+  due_date: date,
+  due_time: '',
+  status: 'todo' as Task['status'],
+});
 
 export default function CalendarPage() {
   const { toast } = useAppStore();
@@ -14,19 +48,22 @@ export default function CalendarPage() {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
-  const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState({
-    title: '',
-    description: '',
-    calendar_type: 'personal',
-    color: 'sky' as PastelColor,
-    start_date: todayStr(),
-    start_time: '10:00',
-    end_time: '11:00',
-    all_day: false,
-    location: '',
-    recurrence_frequency: 'none',
-  });
+
+  // Day Drawer Modal (shows & manages all events + tasks on a clicked date)
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+
+  // Event Create / Edit Modal
+  const [eventModalOpen, setEventModalOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [eventForm, setEventForm] = useState(() => DEFAULT_EVENT_FORM(todayStr()));
+
+  // Task Create / Edit Modal
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [taskForm, setTaskForm] = useState(() => DEFAULT_TASK_FORM(todayStr()));
+
+  // Delete Confirmation
+  const [deleteTarget, setDeleteTarget] = useState<{ kind: 'event' | 'task'; id: string; title: string } | null>(null);
 
   const loadAll = useCallback(async () => {
     if (!isTauri()) return;
@@ -41,6 +78,9 @@ export default function CalendarPage() {
 
   useEffect(() => {
     void loadAll();
+    const h = () => void loadAll();
+    window.addEventListener('lifeos-data-changed', h);
+    return () => window.removeEventListener('lifeos-data-changed', h);
   }, [loadAll]);
 
   const monthGrid = useMemo(() => {
@@ -57,39 +97,169 @@ export default function CalendarPage() {
     return cells;
   }, [cursor]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const notifyChange = () => window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+
+  const openNewEvent = (date: string) => {
+    setEditingEvent(null);
+    setEventForm(DEFAULT_EVENT_FORM(date));
+    setEventModalOpen(true);
+  };
+
+  const openEditEvent = (ev: CalendarEvent) => {
+    const startDate = ev.start_at.slice(0, 10);
+    const startTime = ev.start_at.length >= 16 ? ev.start_at.slice(11, 16) : '10:00';
+    const endTime = ev.end_at.length >= 16 ? ev.end_at.slice(11, 16) : '11:00';
+    setEditingEvent(ev);
+    setEventForm({
+      title: ev.title,
+      description: ev.description || '',
+      calendar_type: ev.calendar_type || 'personal',
+      color: (ev.color || 'sky') as PastelColor,
+      start_date: startDate,
+      start_time: startTime,
+      end_time: endTime,
+      all_day: !!ev.all_day,
+      location: ev.location || '',
+      recurrence_frequency: ev.recurrence_frequency || 'none',
+    });
+    setEventModalOpen(true);
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
+    const payload = {
+      title: eventForm.title,
+      description: eventForm.description,
+      calendar_type: eventForm.calendar_type,
+      color: eventForm.color,
+      start_at: eventForm.all_day ? `${eventForm.start_date}T00:00:00` : `${eventForm.start_date}T${eventForm.start_time}:00`,
+      end_at: eventForm.all_day ? `${eventForm.start_date}T23:59:59` : `${eventForm.start_date}T${eventForm.end_time}:00`,
+      all_day: eventForm.all_day,
+      location: eventForm.location,
+      recurrence_frequency: eventForm.recurrence_frequency,
+    };
     try {
-      await api('create_event', {
-        input: {
-          title: form.title,
-          description: form.description,
-          calendar_type: form.calendar_type,
-          color: form.color,
-          start_at: form.all_day ? `${form.start_date}T00:00:00` : `${form.start_date}T${form.start_time}:00`,
-          end_at: form.all_day ? `${form.start_date}T23:59:59` : `${form.start_date}T${form.end_time}:00`,
-          all_day: form.all_day,
-          location: form.location,
-          recurrence_frequency: form.recurrence_frequency,
-        },
-      });
-      toast('Event scheduled!');
-      setModalOpen(false);
-      setForm({ ...form, title: '', description: '', location: '' });
+      if (editingEvent) {
+        await api('update_event', { id: editingEvent.id, input: payload });
+        toast('Event updated!');
+      } else {
+        await api('create_event', { input: payload });
+        toast('Event scheduled!');
+      }
+      setEventModalOpen(false);
+      setEditingEvent(null);
       await loadAll();
-      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+      notifyChange();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const openNewTask = (date: string) => {
+    setEditingTask(null);
+    setTaskForm(DEFAULT_TASK_FORM(date));
+    setTaskModalOpen(true);
+  };
+
+  const openEditTask = (t: Task) => {
+    setEditingTask(t);
+    setTaskForm({
+      title: t.title,
+      description: t.description || '',
+      priority: t.priority,
+      category: t.category || 'Personal',
+      due_date: t.due_date || selectedDate || todayStr(),
+      due_time: t.due_time || '',
+      status: t.status,
+    });
+    setTaskModalOpen(true);
+  };
+
+  const handleSaveTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      title: taskForm.title,
+      description: taskForm.description,
+      priority: taskForm.priority,
+      category: taskForm.category,
+      due_date: taskForm.due_date || null,
+      due_time: taskForm.due_time || null,
+      status: taskForm.status,
+    };
+    try {
+      if (editingTask) {
+        await api('update_task', {
+          id: editingTask.id,
+          input: {
+            ...payload,
+            goal_id: editingTask.goal_id || null,
+            project_id: editingTask.project_id || null,
+            tags: editingTask.tags || [],
+          },
+        });
+        toast('Task updated!');
+      } else {
+        await api('create_task', { input: payload });
+        toast('Task added!');
+      }
+      setTaskModalOpen(false);
+      setEditingTask(null);
+      await loadAll();
+      notifyChange();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const toggleTaskDone = async (t: Task) => {
+    try {
+      await api('set_task_status', { id: t.id, status: t.status === 'done' ? 'todo' : 'done' });
+      await loadAll();
+      notifyChange();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      if (deleteTarget.kind === 'event') {
+        await api('delete_event', { id: deleteTarget.id });
+        toast('Event deleted');
+      } else {
+        await api('delete_task', { id: deleteTarget.id });
+        toast('Task deleted');
+      }
+      setDeleteTarget(null);
+      await loadAll();
+      notifyChange();
     } catch (err) {
       toast(String(err), 'error');
     }
   };
 
   const today = todayStr();
+  const selectedDayEvents = useMemo(
+    () => (selectedDate ? events.filter((e) => e.start_at.slice(0, 10) === selectedDate) : []),
+    [events, selectedDate],
+  );
+  const selectedDayTasks = useMemo(
+    () => (selectedDate ? tasks.filter((t) => t.due_date === selectedDate) : []),
+    [tasks, selectedDate],
+  );
+
+  const formattedSelectedDate = useMemo(() => {
+    if (!selectedDate) return '';
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }, [selectedDate]);
 
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Calendar"
-        subtitle="Events, recurring series, and task deadlines in one place"
+        subtitle="Click any date to view, add, edit, complete, or delete events and tasks"
         actions={
           <>
             <div className="flex bg-canvas-alt p-1 rounded-full">
@@ -99,7 +269,7 @@ export default function CalendarPage() {
                 </button>
               ))}
             </div>
-            <button onClick={() => setModalOpen(true)} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
+            <button onClick={() => openNewEvent(today)} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
               <Plus size={16} /> New Event
             </button>
           </>
@@ -113,9 +283,9 @@ export default function CalendarPage() {
               {cursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
             </h2>
             <div className="flex items-center gap-2">
-              <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center"><ChevronLeft size={16} /></button>
+              <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center hover:bg-lavender-tint transition-colors" aria-label="Previous month"><ChevronLeft size={16} /></button>
               <button onClick={() => { const d = new Date(); setCursor(new Date(d.getFullYear(), d.getMonth(), 1)); }} className="clay-btn-secondary px-3 py-1 text-[12px] font-bold">Today</button>
-              <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center"><ChevronRight size={16} /></button>
+              <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center hover:bg-lavender-tint transition-colors" aria-label="Next month"><ChevronRight size={16} /></button>
             </div>
           </div>
 
@@ -125,26 +295,44 @@ export default function CalendarPage() {
           <div className="grid grid-cols-7 gap-2">
             {monthGrid.map((c, i) => {
               const dayEvents = c.iso ? events.filter((e) => e.start_at.slice(0, 10) === c.iso) : [];
-              const dayTasks = c.iso ? tasks.filter((t) => t.due_date === c.iso && t.status !== 'done') : [];
+              const dayTasks = c.iso ? tasks.filter((t) => t.due_date === c.iso) : [];
+              const combinedCount = dayEvents.length + dayTasks.length;
+              const shownEvents = dayEvents.slice(0, 2);
+              const shownTasks = dayTasks.slice(0, Math.max(0, 3 - shownEvents.length));
+              const hiddenCount = combinedCount - shownEvents.length - shownTasks.length;
               const isToday = c.iso === today;
               return (
                 <div
                   key={i}
-                  className={`min-h-[92px] rounded-[14px] p-2 transition-colors ${!c.inMonth ? 'bg-canvas-alt/30' : isToday ? 'bg-lavender-tint ring-2 ring-[#6B52D6]/60' : 'bg-canvas-alt/55 hover:bg-canvas-alt'}`}
+                  onClick={() => c.inMonth && setSelectedDate(c.iso)}
+                  role={c.inMonth ? 'button' : undefined}
+                  tabIndex={c.inMonth ? 0 : undefined}
+                  onKeyDown={(e) => {
+                    if (c.inMonth && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      setSelectedDate(c.iso);
+                    }
+                  }}
+                  className={`min-h-[98px] rounded-[14px] p-2 transition-all ${
+                    !c.inMonth
+                      ? 'bg-canvas-alt/25'
+                      : isToday
+                      ? 'bg-lavender-tint ring-2 ring-[#6B52D6]/60 cursor-pointer hover:bg-[#E7DFFC]'
+                      : 'bg-[#F8F3EE]/80 cursor-pointer hover:bg-lavender-tint/55 hover:-translate-y-0.5'
+                  }`}
                 >
                   {c.inMonth && (
                     <>
-                      <button
-                        onClick={() => {
-                          setForm({ ...form, start_date: c.iso });
-                          setModalOpen(true);
-                        }}
-                        className={`text-[12px] font-extrabold mb-1 inline-flex w-6 h-6 items-center justify-center rounded-full ${isToday ? 'bg-[#6B52D6] text-white' : 'text-ink-secondary hover:bg-white'}`}
-                      >
-                        {c.day}
-                      </button>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className={`text-[12px] font-extrabold inline-flex w-6 h-6 items-center justify-center rounded-full ${isToday ? 'bg-[#6B52D6] text-white' : 'text-ink-secondary'}`}>
+                          {c.day}
+                        </span>
+                        {combinedCount > 0 && (
+                          <span className="text-[10px] font-extrabold text-ink-muted">{combinedCount}</span>
+                        )}
+                      </div>
                       <div className="space-y-1">
-                        {dayEvents.slice(0, 2).map((ev) => {
+                        {shownEvents.map((ev) => {
                           const st = PASTEL_STYLES[ev.color || 'sky'];
                           return (
                             <div key={ev.id} className="px-1.5 py-0.5 rounded-[6px] text-[10.5px] font-bold truncate" style={{ background: st.mid, color: st.text }}>
@@ -152,11 +340,21 @@ export default function CalendarPage() {
                             </div>
                           );
                         })}
-                        {dayTasks.slice(0, 2).map((t) => (
-                          <div key={t.id} className="px-1.5 py-0.5 rounded-[6px] text-[10.5px] font-bold truncate bg-peach-tint text-peach-dark">
+                        {shownTasks.map((t) => (
+                          <div
+                            key={t.id}
+                            className={`px-1.5 py-0.5 rounded-[6px] text-[10.5px] font-bold truncate ${
+                              t.status === 'done'
+                                ? 'bg-mint-tint text-mint-dark line-through opacity-75'
+                                : 'bg-peach-tint text-peach-dark'
+                            }`}
+                          >
                             • {t.title}
                           </div>
                         ))}
+                        {hiddenCount > 0 && (
+                          <div className="text-[10px] font-extrabold text-[#5B43C4] pl-1">+{hiddenCount} more</div>
+                        )}
                       </div>
                     </>
                   )}
@@ -174,8 +372,8 @@ export default function CalendarPage() {
           ) : (
             events.map((ev) => (
               <div key={ev.id} className="flex items-center justify-between gap-3 p-3.5 rounded-[14px] bg-canvas-alt/60">
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[14px] font-extrabold text-ink">{ev.title}</span>
                     <StatusPill color={ev.color || 'sky'}>{ev.calendar_type}</StatusPill>
                     {ev.recurrence_frequency && <StatusPill color="butter">{ev.recurrence_frequency}</StatusPill>}
@@ -184,17 +382,22 @@ export default function CalendarPage() {
                     {ev.start_at.replace('T', ' ').slice(0, 16)}{ev.location ? ` · ${ev.location}` : ''}
                   </div>
                 </div>
-                <button
-                  onClick={async () => {
-                    await api('delete_event', { id: ev.id });
-                    toast('Event removed');
-                    await loadAll();
-                  }}
-                  className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]"
-                  aria-label="Delete event"
-                >
-                  <Trash2 size={15} />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => openEditEvent(ev)}
+                    className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary"
+                    aria-label="Edit event"
+                  >
+                    <Edit3 size={15} />
+                  </button>
+                  <button
+                    onClick={() => setDeleteTarget({ kind: 'event', id: ev.id, title: ev.title })}
+                    className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]"
+                    aria-label="Delete event"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </div>
             ))
           )}
@@ -206,7 +409,8 @@ export default function CalendarPage() {
           {Array.from({ length: 12 }, (_, m) => {
             const y = cursor.getFullYear();
             const mk = `${y}-${String(m + 1).padStart(2, '0')}`;
-            const count = events.filter((e) => e.start_at.startsWith(mk)).length;
+            const evCount = events.filter((e) => e.start_at.startsWith(mk)).length;
+            const tCount = tasks.filter((t) => (t.due_date || '').startsWith(mk)).length;
             const monthName = new Date(y, m, 1).toLocaleDateString(undefined, { month: 'long' });
             return (
               <button
@@ -215,27 +419,129 @@ export default function CalendarPage() {
                 className="clay-card clay-card-hover p-4 text-left"
               >
                 <div className="text-[15px] font-extrabold text-ink">{monthName} {y}</div>
-                <div className="text-[12px] text-ink-muted mt-1">{count} scheduled event{count === 1 ? '' : 's'}</div>
+                <div className="text-[12px] text-ink-muted mt-1">{evCount} event{evCount === 1 ? '' : 's'} · {tCount} task{tCount === 1 ? '' : 's'}</div>
               </button>
             );
           })}
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Schedule Event">
-        <form onSubmit={handleCreate} className="space-y-3.5">
+      {/* Day Details Modal — View / Add / Edit / Complete / Delete everything on clicked date */}
+      <Modal
+        open={!!selectedDate}
+        onClose={() => setSelectedDate(null)}
+        title={formattedSelectedDate}
+        subtitle={`${selectedDayEvents.length} event${selectedDayEvents.length === 1 ? '' : 's'} · ${selectedDayTasks.length} task${selectedDayTasks.length === 1 ? '' : 's'}`}
+        maxWidth="max-w-xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => selectedDate && openNewEvent(selectedDate)} className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
+              <Plus size={14} /> Add Event
+            </button>
+            <button onClick={() => selectedDate && openNewTask(selectedDate)} className="clay-btn-secondary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
+              <Plus size={14} /> Add Task
+            </button>
+          </div>
+
+          {/* Events List */}
+          <div>
+            <h3 className="text-[13px] font-extrabold text-ink-secondary uppercase tracking-wider mb-2">Events</h3>
+            {selectedDayEvents.length === 0 ? (
+              <p className="text-[12.5px] text-ink-muted p-3 rounded-[12px] bg-canvas-alt/50">No events scheduled on this date.</p>
+            ) : (
+              <div className="space-y-2">
+                {selectedDayEvents.map((ev) => (
+                  <div key={ev.id} className="p-3 rounded-[14px] bg-canvas-alt/70 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[14px] font-extrabold text-ink">{ev.title}</span>
+                        <StatusPill color={ev.color || 'sky'}>{ev.calendar_type}</StatusPill>
+                      </div>
+                      <div className="text-[11.5px] text-ink-muted mt-1 flex flex-wrap items-center gap-3">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock size={12} /> {ev.all_day ? 'All day' : `${ev.start_at.slice(11, 16)} – ${ev.end_at.slice(11, 16)}`}
+                        </span>
+                        {ev.location && (
+                          <span className="inline-flex items-center gap-1"><MapPin size={12} /> {ev.location}</span>
+                        )}
+                      </div>
+                      {ev.description && <p className="text-[12px] text-ink-secondary mt-1">{ev.description}</p>}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button onClick={() => openEditEvent(ev)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit event">
+                        <Edit3 size={14} />
+                      </button>
+                      <button onClick={() => setDeleteTarget({ kind: 'event', id: ev.id, title: ev.title })} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]" aria-label="Delete event">
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Tasks List */}
+          <div>
+            <h3 className="text-[13px] font-extrabold text-ink-secondary uppercase tracking-wider mb-2">Tasks Due</h3>
+            {selectedDayTasks.length === 0 ? (
+              <p className="text-[12.5px] text-ink-muted p-3 rounded-[12px] bg-canvas-alt/50">No tasks due on this date.</p>
+            ) : (
+              <div className="space-y-2">
+                {selectedDayTasks.map((t) => {
+                  const pColor: PastelColor = t.priority === 'urgent' || t.priority === 'high' ? 'peach' : t.priority === 'low' ? 'mint' : 'lavender';
+                  return (
+                    <div key={t.id} className="p-3 rounded-[14px] bg-canvas-alt/70 flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <button onClick={() => toggleTaskDone(t)} className="mt-0.5 shrink-0" aria-label="Toggle task complete">
+                          {t.status === 'done' ? <CheckCircle2 size={18} className="text-[#3DA56D]" /> : <Circle size={18} className="text-ink-muted hover:text-[#6B52D6]" />}
+                        </button>
+                        <div className="min-w-0">
+                          <div className={`text-[13.5px] font-extrabold ${t.status === 'done' ? 'line-through text-ink-muted' : 'text-ink'}`}>{t.title}</div>
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <StatusPill color={t.status === 'done' ? 'mint' : pColor}>{t.status === 'done' ? 'Done' : t.priority}</StatusPill>
+                            <span className="text-[11px] font-semibold text-ink-muted">{t.category}{t.due_time ? ` · ${t.due_time}` : ''}</span>
+                          </div>
+                          {t.description && <p className="text-[12px] text-ink-secondary mt-1">{t.description}</p>}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button onClick={() => openEditTask(t)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit task">
+                          <Edit3 size={14} />
+                        </button>
+                        <button onClick={() => setDeleteTarget({ kind: 'task', id: t.id, title: t.title })} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]" aria-label="Delete task">
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </Modal>
+
+      {/* Create / Edit Event Modal */}
+      <Modal open={eventModalOpen} onClose={() => { setEventModalOpen(false); setEditingEvent(null); }} title={editingEvent ? 'Edit Event' : 'Schedule Event'}>
+        <form onSubmit={handleSaveEvent} className="space-y-3.5">
           <div>
             <label className="block text-[12px] font-bold text-ink-secondary mb-1">Title</label>
-            <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="clay-input w-full px-3.5 py-2.5 text-[14px]" />
+            <input required value={eventForm.title} onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })} className="clay-input w-full px-3.5 py-2.5 text-[14px]" />
+          </div>
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Description</label>
+            <textarea rows={2} value={eventForm.description} onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })} className="clay-input w-full px-3.5 py-2 text-[13px]" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Date</label>
-              <input type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+              <input type="date" required value={eventForm.start_date} onChange={(e) => setEventForm({ ...eventForm, start_date: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
             </div>
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Calendar</label>
-              <select value={form.calendar_type} onChange={(e) => setForm({ ...form, calendar_type: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]">
+              <select value={eventForm.calendar_type} onChange={(e) => setEventForm({ ...eventForm, calendar_type: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]">
                 <option value="personal">Personal</option>
                 <option value="academic">Academic</option>
                 <option value="professional">Professional</option>
@@ -244,25 +550,25 @@ export default function CalendarPage() {
             </div>
           </div>
           <label className="inline-flex items-center gap-2 text-[13px] font-bold text-ink-secondary">
-            <input type="checkbox" checked={form.all_day} onChange={(e) => setForm({ ...form, all_day: e.target.checked })} className="accent-[#6B52D6]" />
+            <input type="checkbox" checked={eventForm.all_day} onChange={(e) => setEventForm({ ...eventForm, all_day: e.target.checked })} className="accent-[#6B52D6]" />
             All-day event
           </label>
-          {!form.all_day && (
+          {!eventForm.all_day && (
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-[12px] font-bold text-ink-secondary mb-1">Start Time</label>
-                <input type="time" value={form.start_time} onChange={(e) => setForm({ ...form, start_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+                <input type="time" value={eventForm.start_time} onChange={(e) => setEventForm({ ...eventForm, start_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
               </div>
               <div>
                 <label className="block text-[12px] font-bold text-ink-secondary mb-1">End Time</label>
-                <input type="time" value={form.end_time} onChange={(e) => setForm({ ...form, end_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+                <input type="time" value={eventForm.end_time} onChange={(e) => setEventForm({ ...eventForm, end_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
               </div>
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Repeat</label>
-              <select value={form.recurrence_frequency} onChange={(e) => setForm({ ...form, recurrence_frequency: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]">
+              <select value={eventForm.recurrence_frequency} onChange={(e) => setEventForm({ ...eventForm, recurrence_frequency: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]">
                 <option value="none">Does not repeat</option>
                 <option value="daily">Daily</option>
                 <option value="weekly">Weekly</option>
@@ -272,19 +578,78 @@ export default function CalendarPage() {
             </div>
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Location</label>
-              <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+              <input value={eventForm.location} onChange={(e) => setEventForm({ ...eventForm, location: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
             </div>
           </div>
           <div>
             <label className="block text-[12px] font-bold text-ink-secondary mb-1.5">Color</label>
-            <ColorPicker value={form.color} onChange={(color) => setForm({ ...form, color })} />
+            <ColorPicker value={eventForm.color} onChange={(color) => setEventForm({ ...eventForm, color })} />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className="clay-btn-secondary px-4 py-2 text-[13px] font-bold">Cancel</button>
-            <button type="submit" className="clay-btn-primary px-5 py-2 text-[13px] font-bold">Save Event</button>
+            <button type="button" onClick={() => setEventModalOpen(false)} className="clay-btn-secondary px-4 py-2 text-[13px] font-bold">Cancel</button>
+            <button type="submit" className="clay-btn-primary px-5 py-2 text-[13px] font-bold">{editingEvent ? 'Update Event' : 'Save Event'}</button>
           </div>
         </form>
       </Modal>
+
+      {/* Create / Edit Task Modal */}
+      <Modal open={taskModalOpen} onClose={() => { setTaskModalOpen(false); setEditingTask(null); }} title={editingTask ? 'Edit Task' : 'Add Task'}>
+        <form onSubmit={handleSaveTask} className="space-y-3.5">
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Task Title</label>
+            <input required value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} className="clay-input w-full px-3.5 py-2.5 text-[14px]" />
+          </div>
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Description</label>
+            <textarea rows={2} value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} className="clay-input w-full px-3.5 py-2 text-[13px]" />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Status</label>
+              <select value={taskForm.status} onChange={(e) => setTaskForm({ ...taskForm, status: e.target.value as Task['status'] })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="done">Done</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Priority</label>
+              <select value={taskForm.priority} onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value as Task['priority'] })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Category</label>
+              <input value={taskForm.category} onChange={(e) => setTaskForm({ ...taskForm, category: e.target.value })} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Date (Reschedule)</label>
+              <input type="date" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Time</label>
+              <input type="time" value={taskForm.due_time} onChange={(e) => setTaskForm({ ...taskForm, due_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setTaskModalOpen(false)} className="clay-btn-secondary px-4 py-2 text-[13px] font-bold">Cancel</button>
+            <button type="submit" className="clay-btn-primary px-5 py-2 text-[13px] font-bold">{editingTask ? 'Update Task' : 'Add Task'}</button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title={`Delete ${deleteTarget?.kind === 'event' ? 'Event' : 'Task'}`}
+        message={`Permanently remove "${deleteTarget?.title}"?`}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 }

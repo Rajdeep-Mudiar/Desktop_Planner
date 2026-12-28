@@ -221,6 +221,38 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
             </div>
           </div>
           <div>
+            <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Sidebar &amp; Profile Avatar</label>
+            <div className="grid grid-cols-3 gap-3">
+              {[
+                { id: 'boy', label: 'Boy Planner', img: '/assets/avatar-boy.png' },
+                { id: 'girl', label: 'Girl Planner', img: '/assets/avatar-girl.png' },
+                { id: 'initial', label: 'Letter Initial', img: '' },
+              ].map((av) => (
+                <button
+                  key={av.id}
+                  onClick={() => void setSetting('profile_avatar', av.id)}
+                  className={`p-3 rounded-[16px] text-center transition-all flex flex-col items-center gap-2 ${
+                    (settings.profile_avatar || 'boy') === av.id
+                      ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/40'
+                      : 'bg-canvas-alt/65 hover:bg-canvas-alt'
+                  }`}
+                >
+                  {av.img ? (
+                    <img src={av.img} alt={av.label} className="w-12 h-12 rounded-[14px] object-cover shadow-sm" />
+                  ) : (
+                    <div
+                      className="w-12 h-12 rounded-[14px] flex items-center justify-center text-[18px] font-extrabold text-white"
+                      style={{ background: 'linear-gradient(145deg, #8B73E8, #6B52D6)' }}
+                    >
+                      {(settings.user_name || 'F').charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="text-[12px] font-extrabold text-ink">{av.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
             <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Font Scale</label>
             <div className="flex gap-2">
               {(['compact', 'default', 'large'] as const).map((sc) => (

@@ -68,7 +68,14 @@ pub fn run() {
                     }
                 });
 
-            if let Some(icon) = app.default_window_icon() {
+            let app_icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png"))
+                .ok()
+                .or_else(|| app.default_window_icon().cloned());
+
+            if let Some(ref icon) = app_icon {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_icon(icon.clone());
+                }
                 tray_builder = tray_builder.icon(icon.clone());
             }
             let _ = tray_builder.build(app);
