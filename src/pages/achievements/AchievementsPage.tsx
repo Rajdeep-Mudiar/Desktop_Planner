@@ -1,32 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Trophy,
-  Lock,
-  Sparkles,
-  CheckCircle2,
-  Zap,
   Award,
-  Crown,
-  Flame,
-  Compass,
-  Flag,
-  Mountain,
-  Timer,
   BookOpen,
-  GraduationCap,
-  FolderKanban,
-  Feather,
-  Smile,
-  Droplets,
-  Moon,
-  Dumbbell,
-  Heart,
-  Wallet,
-  PiggyBank,
-  FileText,
-  Target,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Compass,
+  Crown,
+  Droplets,
+  Dumbbell,
+  Feather,
+  FileText,
+  Flag,
+  Flame,
+  FolderKanban,
+  GraduationCap,
+  Heart,
+  Lock,
+  Moon,
+  Mountain,
+  PiggyBank,
+  Smile,
+  Sparkles,
+  Target,
+  Timer,
+  Trophy,
+  Wallet,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { api, isTauri } from '@/services/api';
@@ -42,12 +42,27 @@ interface XpEventRow {
   created_at: string;
 }
 
+interface AchievementRow {
+  id: string;
+  code: string;
+  title: string;
+  description: string;
+  category: string;
+  xp_reward: number;
+  icon: string;
+  color: PastelColor;
+  target_value: number;
+  current_value: number;
+  unlocked: boolean;
+  unlocked_at?: string | null;
+}
+
 interface GameStatus {
   total_xp: number;
   level: number;
   xp_in_level: number;
   xp_per_level: number;
-  achievements: Array<{ id: string; code: string; title: string; description: string; category: string; xp_reward: number; icon: string; color: PastelColor; unlocked: boolean; unlocked_at?: string | null }>;
+  achievements: AchievementRow[];
   recent_xp: XpEventRow[];
 }
 
@@ -98,6 +113,16 @@ const XP_META: Record<string, { label: string; icon: LucideIcon; color: PastelCo
   savings_goal: { label: 'Savings Goal', icon: PiggyBank, color: 'mint', category: 'Finance' },
 };
 
+function getRankTitle(level: number): string {
+  if (level <= 1) return 'Fresh Spark';
+  if (level === 2) return 'Steady Starter';
+  if (level === 3) return 'Rising Builder';
+  if (level <= 5) return 'Focused Climber';
+  if (level <= 8) return 'Momentum Architect';
+  if (level <= 12) return 'Deep Work Sage';
+  return 'LIFE OS Legend';
+}
+
 function formatRelativeTime(iso: string): string {
   const ts = new Date(iso).getTime();
   if (Number.isNaN(ts)) return iso.slice(0, 10);
@@ -113,7 +138,13 @@ function formatRelativeTime(iso: string): string {
   return new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-const FILTERS = ['all', 'unlocked', 'productivity', 'habits', 'goals', 'focus', 'wellness', 'knowledge', 'finance'];
+function formatUnlockDate(iso: string): string {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return iso.slice(0, 10);
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+const FILTERS = ['all', 'unlocked', 'locked', 'productivity', 'habits', 'goals', 'focus', 'wellness', 'knowledge', 'finance'];
 const INITIAL_XP_LIMIT = 8;
 
 export default function AchievementsPage() {
@@ -126,16 +157,38 @@ export default function AchievementsPage() {
     api<GameStatus>('get_gamification_status').then(setData).catch(() => {});
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const pct = data ? Math.round((data.xp_in_level / Math.max(1, data.xp_per_level)) * 100) : 0;
+  const level = data?.level ?? 1;
+  const xpInLevel = data?.xp_in_level ?? 0;
+  const xpPerLevel = data?.xp_per_level ?? 250;
+  const pct = Math.min(100, Math.round((xpInLevel / Math.max(1, xpPerLevel)) * 100));
+  const xpRemaining = Math.max(0, xpPerLevel - xpInLevel);
+
   const unlockedCount = useMemo(() => (data?.achievements ?? []).filter((a) => a.unlocked).length, [data]);
   const totalCount = data?.achievements.length ?? 0;
+  const lockedCount = Math.max(0, totalCount - unlockedCount);
+
+  const filterCounts = useMemo(() => {
+    const map: Record<string, number> = {
+      all: totalCount,
+      unlocked: unlockedCount,
+      locked: lockedCount,
+    };
+    for (const a of data?.achievements ?? []) {
+      const key = a.category.toLowerCase();
+      map[key] = (map[key] ?? 0) + 1;
+    }
+    return map;
+  }, [data, totalCount, unlockedCount, lockedCount]);
 
   const visible = useMemo(() => {
     const list = data?.achievements ?? [];
     if (filter === 'all') return list;
     if (filter === 'unlocked') return list.filter((a) => a.unlocked);
+    if (filter === 'locked') return list.filter((a) => !a.unlocked);
     return list.filter((a) => a.category.toLowerCase() === filter);
   }, [data, filter]);
 
@@ -149,49 +202,114 @@ export default function AchievementsPage() {
         subtitle={`${unlockedCount} of ${totalCount} badges unlocked — earned strictly from real activity`}
       />
 
+      {/* Upgraded Level Banner */}
       <div className="clay-tinted p-6 flex flex-wrap items-center gap-6" style={{ background: 'linear-gradient(135deg, #EFEAFD, #FEF3D4)' }}>
         <img src="/assets/happy-cloud.jpg" alt="Level companion" className="w-20 h-20 rounded-[20px] object-cover shadow-md" />
-        <div className="flex-1 min-w-[220px]">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <h2 className="text-[24px] font-extrabold text-ink">Level {data?.level ?? 1}</h2>
-            <StatusPill color="butter"><Sparkles size={12} /> {data?.total_xp ?? 0} Total XP</StatusPill>
-            <StatusPill color="mint"><Trophy size={12} /> {unlockedCount} / {totalCount} Badges</StatusPill>
+        <div className="flex-1 min-w-[240px]">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <h2 className="text-[24px] font-extrabold text-ink">Level {level}</h2>
+            <StatusPill color="lavender">{getRankTitle(level)}</StatusPill>
+            <StatusPill color="butter">
+              <Sparkles size={12} /> {data?.total_xp ?? 0} Total XP
+            </StatusPill>
+            <StatusPill color="mint">
+              <Trophy size={12} /> {unlockedCount} / {totalCount} Badges
+            </StatusPill>
           </div>
-          <p className="text-[12.5px] font-bold text-ink-secondary mb-2">
-            {data?.xp_in_level ?? 0} / {data?.xp_per_level ?? 250} XP to Level {(data?.level ?? 1) + 1}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] font-bold text-ink-secondary mb-2">
+            <span>
+              {xpInLevel} / {xpPerLevel} XP to Level {level + 1}
+              <span className="text-ink-muted font-semibold ml-2">({xpRemaining} XP to go)</span>
+            </span>
+            <span className="text-lavender-dark font-extrabold tabular-nums">{pct}%</span>
+          </div>
           <PastelBar value={pct} color="lavender" height={11} />
         </div>
       </div>
 
-      {/* Category Filter Pills */}
+      {/* Category Filter Pills with Counts */}
       <div className="flex flex-wrap gap-1.5">
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-3.5 py-1.5 rounded-full text-[12px] font-extrabold capitalize transition-all ${filter === f ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
-          >
-            {f}
-          </button>
-        ))}
+        {FILTERS.map((f) => {
+          const count = filterCounts[f] ?? 0;
+          const active = filter === f;
+          return (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`px-3 py-1.5 rounded-full text-[12px] font-extrabold capitalize transition-all inline-flex items-center gap-1.5 ${
+                active ? 'clay-btn-primary' : 'clay-btn-secondary'
+              }`}
+            >
+              <span>{f}</span>
+              <span
+                className={`text-[10.5px] px-1.5 py-0.2 rounded-full tabular-nums ${
+                  active ? 'bg-white/25 text-white' : 'bg-canvas-alt text-ink-muted'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
+      {/* Badge Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {visible.map((a) => {
-          const BadgeIcon = a.unlocked ? (ICON_MAP[a.icon] || Trophy) : Lock;
+          const UniqueIcon = ICON_MAP[a.icon] || Trophy;
+          const target = Math.max(1, a.target_value || 1);
+          const current = Math.min(target, a.current_value ?? 0);
+          const progressPct = Math.round((current / target) * 100);
+          const showProgress = !a.unlocked && target > 1;
+
           return (
-            <div key={a.id} className={`clay-card p-4 flex items-start gap-3.5 transition-transform ${a.unlocked ? 'clay-card-hover' : 'opacity-72'}`}>
-              <SquircleIcon icon={BadgeIcon} color={a.unlocked ? a.color : 'lavender'} size="lg" />
+            <div
+              key={a.id}
+              className={`clay-card p-4 flex items-start gap-3.5 transition-transform ${
+                a.unlocked ? 'clay-card-hover' : 'opacity-80'
+              }`}
+            >
+              <div className="relative shrink-0">
+                <div className={a.unlocked ? '' : 'grayscale opacity-55'}>
+                  <SquircleIcon icon={UniqueIcon} color={a.unlocked ? a.color : 'lavender'} size="lg" />
+                </div>
+                {!a.unlocked && (
+                  <span
+                    className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white flex items-center justify-center shadow-sm text-ink-muted"
+                    title="Locked"
+                  >
+                    <Lock size={11} strokeWidth={2.5} />
+                  </span>
+                )}
+              </div>
+
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[14.5px] font-extrabold text-ink truncate">{a.title}</h3>
                   {a.unlocked && <CheckCircle2 size={16} className="text-[#3DA56D] shrink-0" />}
                 </div>
                 <p className="text-[12px] text-ink-secondary mt-0.5">{a.description}</p>
-                <div className="mt-2 flex items-center gap-2">
+
+                {showProgress && (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px] font-bold text-ink-muted tabular-nums">
+                      <span>Progress</span>
+                      <span>
+                        {current} / {target}
+                      </span>
+                    </div>
+                    <PastelBar value={progressPct} color="lavender" height={5} />
+                  </div>
+                )}
+
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   <StatusPill color={a.unlocked ? 'mint' : 'sky'}>+{a.xp_reward} XP</StatusPill>
                   <span className="text-[11px] text-ink-muted capitalize">{a.category}</span>
+                  {a.unlocked && a.unlocked_at && (
+                    <span className="text-[10.5px] font-semibold text-ink-muted ml-auto">
+                      Unlocked {formatUnlockDate(a.unlocked_at)}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -199,7 +317,7 @@ export default function AchievementsPage() {
         })}
       </div>
 
-      {/* Redesigned Single-Column Recent XP Activity */}
+      {/* Single-Column Recent XP Activity */}
       <div className="clay-card p-5">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div>

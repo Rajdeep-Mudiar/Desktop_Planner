@@ -1,74 +1,265 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Play, Pause, RotateCcw, CheckCircle2, Maximize2, Minimize2, Timer } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bell,
+  BellOff,
+  CheckCircle2,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Timer,
+  Trash2,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
-import type { Task } from '@/types';
-import { PageHeader, StatusPill } from '@/components/ui/Clay';
+import type { ProjectItem, Task } from '@/types';
+import { PageHeader, PastelBar, StatusPill } from '@/components/ui/Clay';
 
-const MODES = [
+type FocusModeId = 'pomodoro' | 'deep_work' | 'short_break' | 'long_break' | 'custom';
+
+const MODES: Array<{ id: Exclude<FocusModeId, 'custom'>; label: string; minutes: number }> = [
   { id: 'pomodoro', label: 'Pomodoro', minutes: 25 },
   { id: 'deep_work', label: 'Deep Work', minutes: 50 },
   { id: 'short_break', label: 'Short Break', minutes: 5 },
   { id: 'long_break', label: 'Long Break', minutes: 15 },
-] as const;
+];
+
+interface FocusSessionRow {
+  id: string;
+  task_id?: string | null;
+  project_id?: string | null;
+  skill_id?: string | null;
+  session_type: string;
+  planned_minutes: number;
+  actual_minutes: number;
+  status: string;
+  distraction_notes: string;
+  started_at: string;
+  task_title?: string | null;
+  project_name?: string | null;
+  skill_name?: string | null;
+}
+
+interface SkillOption {
+  id: string;
+  name: string;
+}
+
+interface DistractionChip {
+  id: string;
+  time: string;
+  text: string;
+}
+
+function formatDuration(mins: number): string {
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${mins}m`;
+}
+
+function todayPrefix(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function playCompletionChime() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const tones = [523.25, 659.25, 783.99];
+    tones.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.14;
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.38);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.4);
+    });
+  } catch {
+    /* ignore audio errors on restricted devices */
+  }
+}
 
 export default function FocusPage() {
   const { toast } = useAppStore();
-  const [mode, setMode] = useState<(typeof MODES)[number]['id']>('pomodoro');
+  const [mode, setMode] = useState<FocusModeId>('pomodoro');
   const [customMin, setCustomMin] = useState(25);
+  const [customInput, setCustomInput] = useState('35');
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
   const [startedAt, setStartedAt] = useState<string | null>(null);
-  const [distraction, setDistraction] = useState('');
+
+  const [autoStartBreaks, setAutoStartBreaks] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [notifyEnabled, setNotifyEnabled] = useState(true);
+  const [dailyGoal, setDailyGoal] = useState(4);
+
+  const [distractionInput, setDistractionInput] = useState('');
+  const [distractions, setDistractions] = useState<DistractionChip[]>([]);
+
   const [taskId, setTaskId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [skillId, setSkillId] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
+
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [sessions, setSessions] = useState<Array<{ id: string; session_type: string; planned_minutes: number; actual_minutes: number; status: string; started_at: string; distraction_notes: string }>>([]);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [skills, setSkills] = useState<SkillOption[]>([]);
+  const [sessions, setSessions] = useState<FocusSessionRow[]>([]);
   const boxRef = useRef<HTMLDivElement>(null);
 
   const loadAll = useCallback(async () => {
     if (!isTauri()) return;
     try {
-      const [s, t] = await Promise.all([api<typeof sessions>('list_focus_sessions'), api<Task[]>('list_tasks')]);
+      const [s, t, p, l] = await Promise.all([
+        api<FocusSessionRow[]>('list_focus_sessions'),
+        api<Task[]>('list_tasks'),
+        api<ProjectItem[]>('list_projects'),
+        api<{ skills: SkillOption[] }>('get_learning_overview'),
+      ]);
       setSessions(s);
       setTasks(t.filter((x) => x.status !== 'done'));
+      setProjects(p.filter((x) => x.status !== 'completed'));
+      setSkills(l.skills || []);
     } catch {
       /* ignore */
     }
   }, []);
 
-  useEffect(() => { void loadAll(); }, [loadAll]);
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
 
-  const finishSession = useCallback(async (status: 'completed' | 'interrupted') => {
-    setRunning(false);
-    const elapsedMin = Math.max(1, Math.round((customMin * 60 - secondsLeft) / 60) || customMin);
-    try {
-      await api('record_focus_session', {
-        taskId: taskId || null,
-        sessionType: mode,
-        plannedMinutes: customMin,
-        actualMinutes: status === 'completed' ? customMin : elapsedMin,
-        status,
-        distractionNotes: distraction,
-        startedAt: startedAt || new Date().toISOString(),
-      });
-      toast(status === 'completed' ? `Focus session saved! (+${customMin} min)` : 'Session saved as interrupted');
-      setDistraction('');
-      setStartedAt(null);
-      setSecondsLeft(customMin * 60);
-      await loadAll();
-      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
-    } catch (err) {
-      toast(String(err), 'error');
-    }
-  }, [customMin, distraction, loadAll, mode, secondsLeft, startedAt, taskId, toast]);
+  const today = todayPrefix();
+  const todayStats = useMemo(() => {
+    const todaysCompleted = sessions.filter(
+      (s) =>
+        s.status === 'completed' &&
+        (s.session_type === 'pomodoro' || s.session_type === 'deep_work' || s.session_type === 'custom') &&
+        s.started_at.slice(0, 10) === today,
+    );
+    const totalMins = todaysCompleted.reduce((acc, s) => acc + s.actual_minutes, 0);
+    return {
+      minutes: totalMins,
+      count: todaysCompleted.length,
+    };
+  }, [sessions, today]);
+
+  const cycleRound = (todayStats.count % 4) + 1;
+  const completedInCycle = todayStats.count % 4;
+  const dailyGoalPct = Math.min(100, Math.round((todayStats.count / Math.max(1, dailyGoal)) * 100));
+
+  const triggerEndAlerts = useCallback(
+    (endedMode: FocusModeId, mins: number) => {
+      if (soundEnabled) playCompletionChime();
+      if (notifyEnabled && typeof Notification !== 'undefined') {
+        const title = endedMode.includes('break') ? 'Break finished!' : 'Focus session complete!';
+        const body = `${formatDuration(mins)} ${endedMode.replace('_', ' ')} saved to LIFE OS.`;
+        if (Notification.permission === 'granted') {
+          new Notification(title, { body });
+        } else if (Notification.permission === 'default') {
+          void Notification.requestPermission().then((perm) => {
+            if (perm === 'granted') new Notification(title, { body });
+          });
+        }
+      }
+    },
+    [notifyEnabled, soundEnabled],
+  );
+
+  const finishSession = useCallback(
+    async (status: 'completed' | 'interrupted', autoEnded = false) => {
+      setRunning(false);
+      const elapsedMin = Math.max(1, Math.round((customMin * 60 - secondsLeft) / 60) || customMin);
+      const finalMin = status === 'completed' ? customMin : elapsedMin;
+      const compiledDistractions = [
+        ...distractions.map((d) => `[${d.time}] ${d.text}`),
+        ...(distractionInput.trim() ? [distractionInput.trim()] : []),
+      ].join(' · ');
+
+      try {
+        await api('record_focus_session', {
+          taskId: taskId || null,
+          projectId: projectId || null,
+          skillId: skillId || null,
+          sessionType: mode,
+          plannedMinutes: customMin,
+          actualMinutes: finalMin,
+          status,
+          distractionNotes: compiledDistractions,
+          startedAt: startedAt || new Date().toISOString(),
+        });
+
+        if (status === 'completed') {
+          triggerEndAlerts(mode, finalMin);
+          toast(
+            skillId && !mode.includes('break')
+              ? `Focus saved (+${formatDuration(finalMin)}) & logged to skill!`
+              : `Focus session saved! (+${formatDuration(finalMin)})`,
+          );
+        } else {
+          toast('Session saved as interrupted');
+        }
+
+        setDistractionInput('');
+        setDistractions([]);
+        setStartedAt(null);
+        await loadAll();
+        window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+
+        if (autoEnded && status === 'completed' && autoStartBreaks && !mode.includes('break')) {
+          const nextBreak = (todayStats.count + 1) % 4 === 0 ? 15 : 5;
+          setMode(nextBreak === 15 ? 'long_break' : 'short_break');
+          setCustomMin(nextBreak);
+          setSecondsLeft(nextBreak * 60);
+          setStartedAt(new Date().toISOString());
+          setRunning(true);
+        } else {
+          setSecondsLeft(customMin * 60);
+        }
+      } catch (err) {
+        toast(String(err), 'error');
+      }
+    },
+    [
+      autoStartBreaks,
+      customMin,
+      distractionInput,
+      distractions,
+      loadAll,
+      mode,
+      projectId,
+      secondsLeft,
+      skillId,
+      startedAt,
+      taskId,
+      toast,
+      todayStats.count,
+      triggerEndAlerts,
+    ],
+  );
 
   useEffect(() => {
     if (!running) return;
     const id = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          void finishSession('completed');
+          void finishSession('completed', true);
           return 0;
         }
         return prev - 1;
@@ -83,6 +274,35 @@ export default function FocusPage() {
     setCustomMin(m.minutes);
     setSecondsLeft(m.minutes * 60);
     setStartedAt(null);
+  };
+
+  const applyCustomDuration = (raw: string) => {
+    setCustomInput(raw);
+    const parsed = Math.max(1, Math.min(180, parseInt(raw, 10) || 25));
+    setRunning(false);
+    setMode('custom');
+    setCustomMin(parsed);
+    setSecondsLeft(parsed * 60);
+    setStartedAt(null);
+  };
+
+  const addDistraction = () => {
+    const txt = distractionInput.trim();
+    if (!txt) return;
+    const timeLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setDistractions((prev) => [...prev, { id: `${Date.now()}-${Math.random()}`, time: timeLabel, text: txt }]);
+    setDistractionInput('');
+  };
+
+  const deleteSession = async (id: string) => {
+    try {
+      await api('delete_focus_session', { id });
+      toast('Session removed');
+      await loadAll();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    } catch (err) {
+      toast(String(err), 'error');
+    }
   };
 
   const toggleFull = async () => {
@@ -100,42 +320,146 @@ export default function FocusPage() {
   const pct = customMin > 0 ? ((customMin * 60 - secondsLeft) / (customMin * 60)) * 100 : 0;
 
   return (
-    <div ref={boxRef} className={`space-y-5 max-w-[1440px] mx-auto ${fullscreen ? 'bg-canvas p-10 flex flex-col justify-center min-h-screen' : ''}`}>
+    <div
+      ref={boxRef}
+      className={`space-y-5 max-w-[1440px] mx-auto ${fullscreen ? 'bg-canvas p-10 flex flex-col justify-center min-h-screen' : ''}`}
+    >
       <PageHeader
         title="Focus Mode"
         subtitle="Distraction-minimized Pomodoro & deep-work timer persisted locally"
         actions={
-          <button onClick={toggleFull} className="clay-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-bold">
-            {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSoundEnabled((v) => !v)}
+              title={soundEnabled ? 'Mute completion chime' : 'Unmute completion chime'}
+              aria-label={soundEnabled ? 'Mute completion chime' : 'Unmute completion chime'}
+              className={`w-9 h-9 rounded-full clay-btn-secondary flex items-center justify-center ${
+                soundEnabled ? 'text-lavender-dark' : 'text-ink-muted'
+              }`}
+            >
+              {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNotifyEnabled((v) => !v)}
+              title={notifyEnabled ? 'Desktop notifications enabled' : 'Desktop notifications disabled'}
+              aria-label={notifyEnabled ? 'Disable desktop notifications' : 'Enable desktop notifications'}
+              className={`w-9 h-9 rounded-full clay-btn-secondary flex items-center justify-center ${
+                notifyEnabled ? 'text-lavender-dark' : 'text-ink-muted'
+              }`}
+            >
+              {notifyEnabled ? <Bell size={16} /> : <BellOff size={16} />}
+            </button>
+            <button
+              type="button"
+              onClick={toggleFull}
+              className="clay-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-bold"
+            >
+              {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            </button>
+          </div>
         }
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Timer Card */}
         <div className="clay-card p-7 lg:col-span-2 flex flex-col items-center text-center">
-          <div className="flex flex-wrap justify-center gap-2 mb-6">
+          <div className="flex flex-wrap justify-center items-center gap-2 mb-6">
             {MODES.map((m) => (
-              <button key={m.id} onClick={() => selectMode(m)} className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold ${mode === m.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}>
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => selectMode(m)}
+                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold ${
+                  mode === m.id ? 'clay-btn-primary' : 'clay-btn-secondary'
+                }`}
+              >
                 {m.label} ({m.minutes}m)
               </button>
             ))}
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => applyCustomDuration(customInput)}
+                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold ${
+                  mode === 'custom' ? 'clay-btn-primary' : 'clay-btn-secondary'
+                }`}
+              >
+                Custom
+              </button>
+              {mode === 'custom' && (
+                <div className="inline-flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={customInput}
+                    onChange={(e) => applyCustomDuration(e.target.value)}
+                    aria-label="Custom minutes"
+                    className="clay-input w-16 px-2 py-1 text-[12.5px] font-bold text-center tabular-nums"
+                  />
+                  <span className="text-[11.5px] font-bold text-ink-muted">min</span>
+                </div>
+              )}
+            </div>
           </div>
 
+          {/* Dial */}
           <div
-            className="w-64 h-64 rounded-full flex flex-col items-center justify-center relative mb-6"
+            className="w-64 h-64 rounded-full flex flex-col items-center justify-center relative mb-4"
             style={{
               background: `conic-gradient(#6B52D6 ${pct * 3.6}deg, #EFEAFD ${pct * 3.6}deg)`,
               boxShadow: 'var(--shadow-clay-card)',
             }}
           >
-            <div className="w-[218px] h-[218px] rounded-full bg-white flex flex-col items-center justify-center" style={{ boxShadow: 'var(--shadow-clay-inset)' }}>
-              <div className="text-[52px] font-extrabold text-ink tabular-nums leading-none">{mins}:{secs}</div>
-              <div className="text-[12px] font-bold text-ink-muted uppercase tracking-wider mt-2">{mode.replace('_', ' ')}</div>
+            <div
+              className="w-[218px] h-[218px] rounded-full bg-white flex flex-col items-center justify-center"
+              style={{ boxShadow: 'var(--shadow-clay-inset)' }}
+            >
+              <div className="text-[52px] font-extrabold text-ink tabular-nums leading-none">
+                {mins}:{secs}
+              </div>
+              <div className="text-[12px] font-bold text-ink-muted uppercase tracking-wider mt-2">
+                {mode.replace('_', ' ')}
+              </div>
             </div>
           </div>
 
+          {/* Cycle indicator & auto-start breaks */}
+          <div className="flex flex-wrap items-center justify-center gap-4 mb-5">
+            <div className="inline-flex items-center gap-2 text-[12px] font-bold text-ink-secondary">
+              <span>Round {cycleRound} of 4</span>
+              <div className="flex items-center gap-1.5" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <span
+                    key={i}
+                    className={`w-2.5 h-2.5 rounded-full transition-colors ${
+                      i < completedInCycle
+                        ? 'bg-[#6B52D6]'
+                        : i === completedInCycle && running
+                          ? 'bg-[#9B84F0] ring-2 ring-[#DDD3FB]'
+                          : 'bg-[#E5DCF9]'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-[12px] font-bold text-ink-secondary cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoStartBreaks}
+                onChange={(e) => setAutoStartBreaks(e.target.checked)}
+                className="accent-[#6B52D6]"
+              />
+              Auto-start breaks
+            </label>
+          </div>
+
+          {/* Controls */}
           <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
             <button
+              type="button"
               onClick={() => {
                 if (!running && !startedAt) setStartedAt(new Date().toISOString());
                 setRunning((v) => !v);
@@ -145,6 +469,7 @@ export default function FocusPage() {
               {running ? <Pause size={18} /> : <Play size={18} />} {running ? 'Pause' : 'Start Focus'}
             </button>
             <button
+              type="button"
               onClick={() => {
                 setRunning(false);
                 setSecondsLeft(customMin * 60);
@@ -155,38 +480,204 @@ export default function FocusPage() {
               <RotateCcw size={16} /> Reset
             </button>
             <button
-              onClick={() => finishSession('completed')}
+              type="button"
+              onClick={() => void finishSession('completed')}
               className="clay-btn-secondary inline-flex items-center gap-1.5 px-4 py-3 text-[13.5px] font-bold text-mint-dark"
             >
               <CheckCircle2 size={16} /> Complete & Save
             </button>
           </div>
 
-          <div className="w-full max-w-md grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-            <select value={taskId} onChange={(e) => setTaskId(e.target.value)} className="clay-input px-3 py-2 text-[13px]">
+          {/* Context Linking */}
+          <div className="w-full max-w-xl grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left mb-3">
+            <select
+              value={taskId}
+              onChange={(e) => setTaskId(e.target.value)}
+              className="clay-input px-3 py-2 text-[12.5px]"
+              aria-label="Link to task"
+            >
               <option value="">Link to task (optional)</option>
-              {tasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
+              {tasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
             </select>
-            <input value={distraction} onChange={(e) => setDistraction(e.target.value)} placeholder="Distraction log (optional)" className="clay-input px-3 py-2 text-[13px]" />
+            <select
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+              className="clay-input px-3 py-2 text-[12.5px]"
+              aria-label="Link to project"
+            >
+              <option value="">Project (optional)</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={skillId}
+              onChange={(e) => setSkillId(e.target.value)}
+              className="clay-input px-3 py-2 text-[12.5px]"
+              aria-label="Link to learning skill"
+            >
+              <option value="">Learning skill (optional)</option>
+              {skills.map((sk) => (
+                <option key={sk.id} value={sk.id}>
+                  {sk.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Quick Distraction Log */}
+          <div className="w-full max-w-xl text-left space-y-2">
+            <div className="flex gap-2">
+              <input
+                value={distractionInput}
+                onChange={(e) => setDistractionInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addDistraction();
+                  }
+                }}
+                placeholder="Distraction log — press Enter to timestamp & capture"
+                className="clay-input flex-1 px-3 py-2 text-[12.5px]"
+              />
+              <button
+                type="button"
+                onClick={addDistraction}
+                className="clay-btn-secondary px-3 py-2 text-[12px] font-bold inline-flex items-center gap-1"
+              >
+                <Plus size={13} /> Log
+              </button>
+            </div>
+            {distractions.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {distractions.map((d) => (
+                  <span
+                    key={d.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-peach-tint text-peach-dark text-[11.5px] font-bold"
+                  >
+                    <span className="opacity-75 tabular-nums">{d.time}</span>
+                    <span>{d.text}</span>
+                    <button
+                      type="button"
+                      onClick={() => setDistractions((prev) => prev.filter((x) => x.id !== d.id))}
+                      aria-label={`Remove distraction ${d.text}`}
+                      className="hover:opacity-70"
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="clay-card p-5 space-y-3">
-          <h2 className="text-[16px] font-extrabold text-ink inline-flex items-center gap-2"><Timer size={17} className="text-[#6B52D6]" /> Session History</h2>
-          <div className="space-y-2 max-h-[420px] overflow-y-auto">
+        {/* Summary & Session History */}
+        <div className="clay-card p-5 space-y-4 flex flex-col">
+          <div className="space-y-3 pb-3 border-b border-[rgba(60,48,92,0.08)]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-extrabold text-ink inline-flex items-center gap-2">
+                <Timer size={17} className="text-[#6B52D6]" /> Today&apos;s Focus
+              </h2>
+              <label className="text-[11px] font-bold text-ink-muted inline-flex items-center gap-1">
+                Goal:
+                <input
+                  type="number"
+                  min={1}
+                  max={16}
+                  value={dailyGoal}
+                  onChange={(e) => setDailyGoal(Math.max(1, Math.min(16, parseInt(e.target.value, 10) || 4)))}
+                  aria-label="Daily session goal"
+                  className="clay-input w-11 px-1.5 py-0.5 text-[11px] font-bold text-center tabular-nums"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-2.5 rounded-[12px] bg-lavender-tint/70">
+                <div className="text-[10.5px] font-bold text-lavender-dark">Focus Time</div>
+                <div className="text-[17px] font-extrabold text-ink tabular-nums">
+                  {formatDuration(todayStats.minutes)}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-[12px] bg-mint-tint/70">
+                <div className="text-[10.5px] font-bold text-mint-dark">Sessions</div>
+                <div className="text-[17px] font-extrabold text-ink tabular-nums">
+                  {todayStats.count} / {dailyGoal}
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="flex justify-between text-[11px] font-bold text-ink-muted">
+                <span>Daily Goal Progress</span>
+                <span className="tabular-nums">{dailyGoalPct}%</span>
+              </div>
+              <PastelBar value={dailyGoalPct} color={dailyGoalPct >= 100 ? 'mint' : 'lavender'} height={7} />
+            </div>
+          </div>
+
+          <h3 className="text-[14px] font-extrabold text-ink">Session History</h3>
+          <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5 flex-1">
             {sessions.length === 0 ? (
               <p className="text-[13px] text-ink-muted py-8 text-center">Complete your first focus session to build momentum.</p>
             ) : (
-              sessions.map((s) => (
-                <div key={s.id} className="p-3 rounded-[14px] bg-canvas-alt/65 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-extrabold text-ink capitalize">{s.session_type.replace('_', ' ')}</div>
-                    <div className="text-[11px] text-ink-muted">{s.started_at.slice(0, 16).replace('T', ' ')}</div>
-                    {s.distraction_notes && <div className="text-[11px] text-ink-secondary truncate mt-0.5">{s.distraction_notes}</div>}
+              sessions.map((s) => {
+                const badgeColor =
+                  s.session_type === 'deep_work'
+                    ? 'lavender'
+                    : s.session_type === 'short_break' || s.session_type === 'long_break'
+                      ? 'sky'
+                      : s.status === 'completed'
+                        ? 'mint'
+                        : 'butter';
+                const linkedLabel = s.task_title || s.skill_name || s.project_name || null;
+                return (
+                  <div
+                    key={s.id}
+                    className="group p-3 rounded-[14px] bg-canvas-alt/65 hover:bg-lavender-tint/35 transition-colors flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusPill color={badgeColor} className="capitalize">
+                          {s.session_type.replace('_', ' ')}
+                        </StatusPill>
+                        {linkedLabel && (
+                          <span className="text-[11px] font-bold text-ink truncate max-w-[140px]" title={linkedLabel}>
+                            {linkedLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-ink-muted tabular-nums">
+                        {s.started_at.slice(0, 16).replace('T', ' ')}
+                      </div>
+                      {s.distraction_notes && (
+                        <div className="text-[11px] text-peach-dark font-semibold break-words">
+                          Distractions: {s.distraction_notes}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <StatusPill color={s.status === 'completed' ? 'mint' : 'butter'} className="tabular-nums">
+                        {formatDuration(s.actual_minutes)}
+                      </StatusPill>
+                      <button
+                        type="button"
+                        onClick={() => void deleteSession(s.id)}
+                        title="Delete session"
+                        aria-label="Delete session"
+                        className="p-1 rounded-[7px] text-ink-muted opacity-50 group-hover:opacity-100 hover:text-[#A32D27] hover:bg-white/70 transition-all"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
                   </div>
-                  <StatusPill color={s.status === 'completed' ? 'mint' : 'butter'}>{s.actual_minutes}m</StatusPill>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

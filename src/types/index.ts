@@ -180,6 +180,7 @@ export interface NoteFolder {
   parent_id?: string | null;
   color: PastelColor;
   exclude_from_rag: boolean;
+  note_count?: number;
 }
 
 export interface NoteItem {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { PASTEL_STYLES, type PastelColor } from '@/types';
-import { X, type LucideIcon } from 'lucide-react';
+import { Check, X, type LucideIcon } from 'lucide-react';
 
 export function SquircleIcon({
   icon: Icon,
@@ -220,17 +220,33 @@ export function ColorPicker({
   onChange: (c: PastelColor) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      {COLOR_OPTIONS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onChange(c)}
-          aria-label={`Color ${c}`}
-          className={`w-7 h-7 rounded-full transition-transform ${value === c ? 'scale-110 ring-2 ring-offset-2 ring-[#6B52D6]' : 'hover:scale-105'}`}
-          style={{ background: PASTEL_STYLES[c].mid, boxShadow: 'var(--shadow-clay-icon)' }}
-        />
-      ))}
+    <div className="flex flex-wrap items-center gap-2.5">
+      {COLOR_OPTIONS.map((c) => {
+        const selected = value === c;
+        const st = PASTEL_STYLES[c];
+        return (
+          <button
+            key={c}
+            type="button"
+            onClick={() => onChange(c)}
+            aria-label={`Color ${c}`}
+            aria-pressed={selected}
+            title={c.charAt(0).toUpperCase() + c.slice(1)}
+            className={`w-8 h-8 rounded-full inline-flex items-center justify-center transition-all ${
+              selected
+                ? 'scale-110 ring-2 ring-offset-2 ring-[#4A3A70]'
+                : 'hover:scale-105 opacity-90 hover:opacity-100'
+            }`}
+            style={{
+              background: st.mid,
+              color: st.text,
+              boxShadow: 'var(--shadow-clay-icon)',
+            }}
+          >
+            {selected && <Check size={14} strokeWidth={3} />}
+          </button>
+        );
+      })}
     </div>
   );
 }

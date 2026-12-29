@@ -12,6 +12,8 @@ use crate::security::load_or_create_master_key;
 const MIGRATION_001: &str = include_str!("../../migrations/001_init.sql");
 const MIGRATION_002: &str = include_str!("../../migrations/002_api_keys.sql");
 const MIGRATION_003: &str = include_str!("../../migrations/003_health_metrics.sql");
+const MIGRATION_004: &str = include_str!("../../migrations/004_academics_target.sql");
+const MIGRATION_005: &str = include_str!("../../migrations/005_focus_skill.sql");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BootstrapConfig {
@@ -148,6 +150,30 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
         conn.execute_batch(MIGRATION_003)?;
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (3, ?1)",
+            params![now_iso()],
+        )?;
+    }
+    let applied_v4: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 4",
+        [],
+        |r| r.get(0),
+    )?;
+    if applied_v4 == 0 {
+        let _ = conn.execute_batch(MIGRATION_004);
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (4, ?1)",
+            params![now_iso()],
+        )?;
+    }
+    let applied_v5: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 5",
+        [],
+        |r| r.get(0),
+    )?;
+    if applied_v5 == 0 {
+        let _ = conn.execute_batch(MIGRATION_005);
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (5, ?1)",
             params![now_iso()],
         )?;
     }
