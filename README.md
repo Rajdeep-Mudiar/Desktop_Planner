@@ -20,10 +20,10 @@ A complete, privacy-focused **Windows desktop application** that brings together
 <p>
   <a href="#-screenshots">Screenshots</a> •
   <a href="#-features">Features</a> •
-  <a href="#-privacy--security">Privacy & Security</a> •
   <a href="#-local-ai-life-os-ai">Local AI</a> •
-  <a href="#-getting-started">Getting Started</a> •
-  <a href="#-auto-updates--releases">Releases</a>
+  <a href="#-privacy--security">Privacy & Security</a> •
+  <a href="#-building-from-source">Build</a> •
+  <a href="#-updates">Updates</a>
 </p>
 
 </div>
@@ -110,9 +110,9 @@ A complete, privacy-focused **Windows desktop application** that brings together
 ## Privacy & Security
 
 - **100% Local Data** — Zero telemetry, zero analytics, zero cloud sync, and zero mandatory accounts.
-- **Encryption at Rest** — Master key protected with **Windows DPAPI** (`settings/key.dpapi`), **AES-256-GCM** field encryption for journal entries and optional API keys, and **Argon2id** passphrase hashing for App Lock & encrypted `.lifeosbak` backups.
+- **Encryption at Rest** — Master key protected with **Windows DPAPI**, **AES-256-GCM** field encryption for journal entries and optional API keys, and **Argon2id** passphrase hashing for App Lock & encrypted `.lifeosbak` backups.
 - **Strict Input Safety** — Parameterized SQL queries, loopback-only validation for Ollama URLs, path traversal protection, and full audit logging of AI tool actions.
-- **Data Directory Layout** (default `D:\LIFE_OS_DATA\`, configurable in **Settings → Data Manager**):
+- **Local Data Layout** (configurable in **Settings → Data Manager**):
 
 ```text
 LIFE_OS_DATA/
@@ -140,7 +140,7 @@ LIFE_OS_DATA/
 
 ---
 
-## Getting Started
+## Building from Source
 
 ### Prerequisites
 - **Node.js 20+** and **npm**
@@ -154,48 +154,24 @@ LIFE_OS_DATA/
 # Install dependencies
 npm install
 
-# Run Rust backend unit tests
-cd src-tauri && cargo test --lib && cd ..
-
-# Run frontend unit tests
+# Run unit tests
 npm test
+cd src-tauri && cargo test --lib && cd ..
 
 # Start desktop app in development mode
 npm run tauri:dev
-
-# Type-check and build frontend bundle
-npm run build
 
 # Build production Windows executable & installer
 npm run tauri:build
 ```
 
-> **Tip:** If building locally without NSIS/WiX installed, use `npm run tauri:build -- --no-bundle` to compile the standalone `src-tauri/target/release/life-os.exe`.
-
 ---
 
-## Auto-Updates & Releases
+## Updates
 
-LIFE OS ships with **signed in-app auto-updates** (`tauri-plugin-updater` + `tauri-plugin-process`) checking:
+Download the latest Windows installer from the [Releases](https://github.com/Rajdeep-Mudiar/Desktop_Planner/releases/latest) page.
 
-```text
-https://github.com/Rajdeep-Mudiar/Desktop_Planner/releases/latest/download/latest.json
-```
-
-### Publishing a New Release
-1. **One-time setup** — Store your private signing key (`C:\Users\Rajdeep\.tauri\lifeos.key` — never commit it) as the GitHub repository secret **`TAURI_SIGNING_PRIVATE_KEY`**.
-2. **Bump `"version"`** identically in:
-   - `package.json`
-   - `src-tauri/Cargo.toml` (then sync `Cargo.lock`)
-   - `src-tauri/tauri.conf.json`
-3. **Commit, tag, and push**:
-   ```bash
-   git add .
-   git commit -m "Release v1.3.1"
-   git tag v1.3.1
-   git push origin main --tags
-   ```
-4. GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) automatically builds the signed Windows installer and publishes the release. Installed users receive **Update Available → Update Now** without affecting their data in `D:\LIFE_OS_DATA\`.
+LIFE OS includes **signed in-app auto-updates** — installed copies automatically check for new releases (toggleable in **Settings → General**) and install updates in one click without affecting your local data.
 
 ---
 
@@ -211,7 +187,7 @@ https://github.com/Rajdeep-Mudiar/Desktop_Planner/releases/latest/download/lates
 
 ## Known Limitations
 
-- Whole-file SQLCipher encryption is omitted on Windows MSVC in favor of bundled SQLite 3 + DPAPI-protected AES-256-GCM field encryption and Argon2id + AES-256-GCM encrypted `.lifeosbak` backups (for full-disk DB encryption, store `D:\LIFE_OS_DATA\` on a BitLocker volume).
+- Whole-file SQLCipher encryption is omitted on Windows MSVC in favor of bundled SQLite 3 + DPAPI-protected AES-256-GCM field encryption and Argon2id + AES-256-GCM encrypted `.lifeosbak` backups (for full-disk DB encryption, store your data directory on a BitLocker volume).
 - Local voice assistant (`whisper.cpp` + Piper) is documented as an optional future binary integration and does not block any core or AI features.
 
 ---

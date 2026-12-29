@@ -43,6 +43,9 @@ backups/
 .env
 .env.*
 !.env.example
+/SETUP.md
+/setup.md
+*.key
 
 # Logs
 logs/
