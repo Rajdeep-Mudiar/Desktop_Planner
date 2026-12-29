@@ -8,15 +8,6 @@
 
 A complete, privacy-focused **Windows desktop application** that brings together productivity, goals, habits, journaling, wellness, finance, academics, learning, projects, analytics, and local AI — running **offline-first** on your machine with **zero telemetry**.
 
-<p>
-  <img src="https://img.shields.io/badge/Version-1.3.0-6B52D6?style=for-the-badge" alt="Version 1.3.0" />
-  <img src="https://img.shields.io/badge/Tauri-2.x-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri 2" />
-  <img src="https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=000" alt="React 18" />
-  <img src="https://img.shields.io/badge/Rust-SQLite-DEA584?style=for-the-badge&logo=rust&logoColor=000" alt="Rust + SQLite" />
-  <img src="https://img.shields.io/badge/AI-Local%20Ollama-1F6B43?style=for-the-badge" alt="Local Ollama AI" />
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
-</p>
-
 </div>
 
 ---
