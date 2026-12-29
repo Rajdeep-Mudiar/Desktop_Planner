@@ -43,11 +43,13 @@ backups/
 .env
 .env.*
 !.env.example
-/SETUP.md
-/setup.md
-/docs/SETUP.md
-/docs/setup.md
 *.key
+
+# Private local markdown docs (keep only root README.md tracked)
+*.md
+!/README.md
+!/readme.md
+/docs/
 
 # Logs
 logs/

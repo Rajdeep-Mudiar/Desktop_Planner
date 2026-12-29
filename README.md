@@ -22,8 +22,7 @@ A complete, privacy-focused **Windows desktop application** that brings together
   <a href="#-features">Features</a> •
   <a href="#-local-ai-life-os-ai">Local AI</a> •
   <a href="#-tech-stack">Tech Stack</a> •
-  <a href="#-building-from-source">Build</a> •
-  <a href="#-documentation">Docs</a>
+  <a href="#-building-from-source">Build</a>
 </p>
 
 </div>
@@ -144,16 +143,6 @@ npm run tauri:dev
 # Build production Windows executable & installer
 npm run tauri:build
 ```
-
----
-
-## Documentation
-
-- [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Extracted pastel clay color tokens, typography, spacing, and components.
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — Local-first architecture, storage layout, RAG pipeline, and finance design.
-- [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) — Normalized SQLite schema across 40+ tables.
-- [SECURITY.md](docs/SECURITY.md) — Encryption, DPAPI, loopback validation, and AI permission model.
-- [DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) — Module progress, verification, and limitations.
 
 ---
 
