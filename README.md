@@ -21,9 +21,9 @@ A complete, privacy-focused **Windows desktop application** that brings together
   <a href="#-screenshots">Screenshots</a> •
   <a href="#-features">Features</a> •
   <a href="#-local-ai-life-os-ai">Local AI</a> •
-  <a href="#-privacy--security">Privacy & Security</a> •
+  <a href="#-tech-stack">Tech Stack</a> •
   <a href="#-building-from-source">Build</a> •
-  <a href="#-updates">Updates</a>
+  <a href="#-documentation">Docs</a>
 </p>
 
 </div>
@@ -107,26 +107,6 @@ A complete, privacy-focused **Windows desktop application** that brings together
 
 ---
 
-## Privacy & Security
-
-- **100% Local Data** — Zero telemetry, zero analytics, zero cloud sync, and zero mandatory accounts.
-- **Encryption at Rest** — Master key protected with **Windows DPAPI**, **AES-256-GCM** field encryption for journal entries and optional API keys, and **Argon2id** passphrase hashing for App Lock & encrypted `.lifeosbak` backups.
-- **Strict Input Safety** — Parameterized SQL queries, loopback-only validation for Ollama URLs, path traversal protection, and full audit logging of AI tool actions.
-- **Local Data Layout** (configurable in **Settings → Data Manager**):
-
-```text
-LIFE_OS_DATA/
-├── database/lifeos.db        # Normalized SQLite database (40+ tables, WAL mode)
-├── attachments/              # Images, documents, journal & note attachments
-├── ai/                       # Local conversations, memory & embeddings
-├── backups/                  # Plain .db or encrypted .lifeosbak snapshots
-├── exports/                  # JSON & CSV exports
-├── settings/key.dpapi        # Windows DPAPI-protected master key
-└── logs/
-```
-
----
-
 ## Tech Stack
 
 | Layer | Technologies |
@@ -167,28 +147,13 @@ npm run tauri:build
 
 ---
 
-## Updates
-
-Download the latest Windows installer from the [Releases](https://github.com/Rajdeep-Mudiar/Desktop_Planner/releases/latest) page.
-
-LIFE OS includes **signed in-app auto-updates** — installed copies automatically check for new releases (toggleable in **Settings → General**) and install updates in one click without affecting your local data.
-
----
-
 ## Documentation
 
-- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — Extracted pastel clay color tokens, typography, spacing, and components.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Local-first architecture, storage layout, RAG pipeline, and finance design.
-- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) — Normalized SQLite schema across 40+ tables.
-- [SECURITY.md](SECURITY.md) — Encryption, DPAPI, loopback validation, and AI permission model.
-- [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) — Module progress, verification, and limitations.
-
----
-
-## Known Limitations
-
-- Whole-file SQLCipher encryption is omitted on Windows MSVC in favor of bundled SQLite 3 + DPAPI-protected AES-256-GCM field encryption and Argon2id + AES-256-GCM encrypted `.lifeosbak` backups (for full-disk DB encryption, store your data directory on a BitLocker volume).
-- Local voice assistant (`whisper.cpp` + Piper) is documented as an optional future binary integration and does not block any core or AI features.
+- [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Extracted pastel clay color tokens, typography, spacing, and components.
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — Local-first architecture, storage layout, RAG pipeline, and finance design.
+- [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) — Normalized SQLite schema across 40+ tables.
+- [SECURITY.md](docs/SECURITY.md) — Encryption, DPAPI, loopback validation, and AI permission model.
+- [DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) — Module progress, verification, and limitations.
 
 ---
 
