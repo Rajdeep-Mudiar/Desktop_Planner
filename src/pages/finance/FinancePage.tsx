@@ -88,7 +88,7 @@ export default function FinancePage() {
     <div className="space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Personal Finance"
-        subtitle="100% local ledger · exact integer minor-unit arithmetic (zero float rounding errors)"
+        subtitle="Track income, expenses, budgets, and savings goals"
         actions={
           <>
             <input type="month" value={monthKey} onChange={(e) => setMonthKey(e.target.value)} className="clay-input px-3 py-2 text-[13px] font-bold" />

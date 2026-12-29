@@ -252,7 +252,7 @@ export default function AiAssistantPage() {
     <div className="space-y-4 max-w-[1440px] mx-auto">
       <PageHeader
         title="LIFE OS AI"
-        subtitle={providerMode === 'cloud_rotation' ? 'Opt-in API Key Rotation mode (encrypted DPAPI keys)' : '100% local Ollama assistant · optional API Key Rotation in Settings'}
+        subtitle={providerMode === 'cloud_rotation' ? 'Connected via your saved API keys' : 'Local Ollama assistant · switch to API keys anytime'}
         actions={
           <>
             <div className="flex bg-canvas-alt p-1 rounded-full">

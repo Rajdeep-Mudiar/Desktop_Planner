@@ -23,11 +23,24 @@ import {
   Heart,
   Wallet,
   PiggyBank,
+  FileText,
+  Target,
+  ChevronDown,
+  ChevronUp,
   type LucideIcon,
 } from 'lucide-react';
 import { api, isTauri } from '@/services/api';
 import type { PastelColor } from '@/types';
 import { PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+
+interface XpEventRow {
+  id: string;
+  source_type: string;
+  source_title?: string | null;
+  category?: string;
+  xp: number;
+  created_at: string;
+}
 
 interface GameStatus {
   total_xp: number;
@@ -35,7 +48,7 @@ interface GameStatus {
   xp_in_level: number;
   xp_per_level: number;
   achievements: Array<{ id: string; code: string; title: string; description: string; category: string; xp_reward: number; icon: string; color: PastelColor; unlocked: boolean; unlocked_at?: string | null }>;
-  recent_xp: Array<{ id: string; source_type: string; xp: number; created_at: string }>;
+  recent_xp: XpEventRow[];
 }
 
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -63,11 +76,50 @@ const ICON_MAP: Record<string, LucideIcon> = {
   trophy: Trophy,
 };
 
+const XP_META: Record<string, { label: string; icon: LucideIcon; color: PastelColor; category: string }> = {
+  task_done: { label: 'Task Done', icon: CheckCircle2, color: 'mint', category: 'Productivity' },
+  note_created: { label: 'Note Created', icon: FileText, color: 'sky', category: 'Knowledge' },
+  achievement: { label: 'Achievement Unlocked', icon: Trophy, color: 'butter', category: 'Achievement' },
+  goal_created: { label: 'Goal Created', icon: Target, color: 'blush', category: 'Goals' },
+  goal_completed: { label: 'Goal Completed', icon: Mountain, color: 'butter', category: 'Goals' },
+  milestone_done: { label: 'Milestone Done', icon: Flag, color: 'mint', category: 'Goals' },
+  habit_log: { label: 'Habit Logged', icon: Flame, color: 'peach', category: 'Habits' },
+  focus_session: { label: 'Focus Session', icon: Timer, color: 'lavender', category: 'Focus' },
+  learning_session: { label: 'Study Session', icon: BookOpen, color: 'sky', category: 'Learning' },
+  project_created: { label: 'Project Created', icon: FolderKanban, color: 'peach', category: 'Projects' },
+  journal_entry: { label: 'Journal Entry', icon: Feather, color: 'blush', category: 'Wellness' },
+  mood_log: { label: 'Mood Logged', icon: Smile, color: 'blush', category: 'Wellness' },
+  water_log: { label: 'Water Logged', icon: Droplets, color: 'sky', category: 'Wellness' },
+  sleep_log: { label: 'Sleep Logged', icon: Moon, color: 'lavender', category: 'Wellness' },
+  exercise: { label: 'Exercise Logged', icon: Dumbbell, color: 'peach', category: 'Wellness' },
+  health_metric: { label: 'Health Logged', icon: Heart, color: 'mint', category: 'Wellness' },
+  transaction: { label: 'Transaction Logged', icon: Wallet, color: 'mint', category: 'Finance' },
+  budget: { label: 'Budget Set', icon: Wallet, color: 'butter', category: 'Finance' },
+  savings_goal: { label: 'Savings Goal', icon: PiggyBank, color: 'mint', category: 'Finance' },
+};
+
+function formatRelativeTime(iso: string): string {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return iso.slice(0, 10);
+  const diffSec = Math.floor((Date.now() - ts) / 1000);
+  if (diffSec < 60) return 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} min${mins === 1 ? '' : 's'} ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hour${hrs === 1 ? '' : 's'} ago`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  return new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 const FILTERS = ['all', 'unlocked', 'productivity', 'habits', 'goals', 'focus', 'wellness', 'knowledge', 'finance'];
+const INITIAL_XP_LIMIT = 8;
 
 export default function AchievementsPage() {
   const [data, setData] = useState<GameStatus | null>(null);
   const [filter, setFilter] = useState('all');
+  const [showAllXp, setShowAllXp] = useState(false);
 
   const load = useCallback(async () => {
     if (!isTauri()) return;
@@ -86,6 +138,9 @@ export default function AchievementsPage() {
     if (filter === 'unlocked') return list.filter((a) => a.unlocked);
     return list.filter((a) => a.category.toLowerCase() === filter);
   }, [data, filter]);
+
+  const allXp = data?.recent_xp ?? [];
+  const visibleXp = showAllXp ? allXp : allXp.slice(0, INITIAL_XP_LIMIT);
 
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
@@ -144,19 +199,74 @@ export default function AchievementsPage() {
         })}
       </div>
 
-      {(data?.recent_xp ?? []).length > 0 && (
-        <div className="clay-card p-5 space-y-2.5">
-          <h3 className="text-[15.5px] font-extrabold text-ink">Recent XP Activity</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {data!.recent_xp.slice(0, 8).map((ev) => (
-              <div key={ev.id} className="flex items-center justify-between px-3 py-2 rounded-[12px] bg-canvas-alt/65 text-[12px]">
-                <span className="font-bold text-ink capitalize">{ev.source_type.replace(/_/g, ' ')}</span>
-                <StatusPill color="butter">+{ev.xp} XP</StatusPill>
-              </div>
-            ))}
+      {/* Redesigned Single-Column Recent XP Activity */}
+      <div className="clay-card p-5">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="text-[16.5px] font-extrabold text-ink">Recent XP Activity</h3>
+            <p className="text-[12px] text-ink-muted">Your latest completed actions and rewards</p>
           </div>
+          {allXp.length > 0 && (
+            <span className="text-[12px] font-bold text-ink-muted tabular-nums">
+              {allXp.length} recent event{allXp.length === 1 ? '' : 's'}
+            </span>
+          )}
         </div>
-      )}
+
+        {allXp.length === 0 ? (
+          <div className="py-8 text-center">
+            <p className="text-[13px] text-ink-muted">Complete a task, habit, focus session, or note to start earning XP.</p>
+          </div>
+        ) : (
+          <>
+            <div className={`divide-y divide-[rgba(60,48,92,0.07)] ${showAllXp ? 'max-h-[420px] overflow-y-auto pr-1' : ''}`}>
+              {visibleXp.map((ev) => {
+                const meta = XP_META[ev.source_type] || {
+                  label: ev.source_type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+                  icon: Sparkles,
+                  color: 'lavender' as PastelColor,
+                  category: ev.category || 'Activity',
+                };
+                const titleLine = ev.source_title ? `${meta.label}: ${ev.source_title}` : meta.label;
+                const cat = ev.category || meta.category;
+                return (
+                  <div key={ev.id} className="flex items-center justify-between gap-3.5 py-3 px-1.5 rounded-[12px] hover:bg-canvas-alt/40 transition-colors">
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <SquircleIcon icon={meta.icon} color={meta.color} size="md" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13.5px] font-extrabold text-ink truncate">{titleLine}</div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-ink-muted mt-0.5">
+                          <span>{cat}</span>
+                          <span aria-hidden="true">·</span>
+                          <span title={ev.created_at}>{formatRelativeTime(ev.created_at)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <StatusPill color="butter" className="shrink-0 tabular-nums px-3 py-1">
+                      +{ev.xp} XP
+                    </StatusPill>
+                  </div>
+                );
+              })}
+            </div>
+
+            {allXp.length > INITIAL_XP_LIMIT && (
+              <div className="pt-3 mt-1 border-t border-[rgba(60,48,92,0.06)] flex justify-center">
+                <button
+                  onClick={() => setShowAllXp((v) => !v)}
+                  className="clay-btn-secondary px-4 py-1.5 text-[12px] font-bold inline-flex items-center gap-1.5"
+                >
+                  {showAllXp ? (
+                    <>Show less <ChevronUp size={14} /></>
+                  ) : (
+                    <>View all ({allXp.length}) <ChevronDown size={14} /></>
+                  )}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

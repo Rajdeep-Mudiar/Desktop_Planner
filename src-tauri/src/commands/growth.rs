@@ -700,16 +700,106 @@ pub fn get_gamification_status(state: State<AppState>) -> AppResult<Value> {
         .filter_map(|x| x.ok())
         .collect();
 
-    let recent_xp: Vec<Value> = conn
-        .prepare("SELECT id, source_type, xp, created_at FROM xp_events ORDER BY created_at DESC LIMIT 20")?
-        .query_map([], |r| Ok(json!({
-            "id": r.get::<_, String>(0)?,
-            "source_type": r.get::<_, String>(1)?,
-            "xp": r.get::<_, i64>(2)?,
-            "created_at": r.get::<_, String>(3)?,
-        })))?
-        .filter_map(|x| x.ok())
-        .collect();
+    let recent_xp: Vec<Value> = {
+        let mut stmt = conn.prepare(
+            "SELECT id, source_type, source_id, xp, created_at FROM xp_events ORDER BY created_at DESC LIMIT 30",
+        )?;
+        let raw_rows: Vec<(String, String, Option<String>, i64, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+            .filter_map(|x| x.ok())
+            .collect();
+
+        raw_rows
+            .into_iter()
+            .map(|(id, source_type, source_id, xp, created_at)| {
+                let sid = source_id.as_deref().unwrap_or("");
+                let (source_title, category): (Option<String>, &str) = match source_type.as_str() {
+                    "task_done" => (
+                        conn.query_row("SELECT title FROM tasks WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Productivity",
+                    ),
+                    "note_created" => (
+                        conn.query_row("SELECT title FROM notes WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Knowledge",
+                    ),
+                    "achievement" => (
+                        conn.query_row("SELECT title FROM achievements WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Achievement",
+                    ),
+                    "goal_created" | "goal_completed" => (
+                        conn.query_row("SELECT title FROM goals WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Goals",
+                    ),
+                    "milestone_done" => (
+                        conn.query_row("SELECT title FROM goal_milestones WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Goals",
+                    ),
+                    "habit_log" => (
+                        conn.query_row("SELECT name FROM habits WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Habits",
+                    ),
+                    "journal_entry" => (
+                        conn.query_row(
+                            "SELECT NULLIF(title, '') FROM journal_entries WHERE id = ?1",
+                            params![sid],
+                            |r| r.get::<_, Option<String>>(0),
+                        )
+                        .ok()
+                        .flatten(),
+                        "Wellness",
+                    ),
+                    "project_created" => (
+                        conn.query_row("SELECT name FROM projects WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Projects",
+                    ),
+                    "learning_session" => (
+                        conn.query_row("SELECT topic FROM learning_sessions WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Learning",
+                    ),
+                    "focus_session" => (
+                        conn.query_row(
+                            "SELECT CASE session_type WHEN 'deep_work' THEN 'Deep Work Session' ELSE 'Pomodoro Session' END FROM focus_sessions WHERE id = ?1",
+                            params![sid],
+                            |r| r.get(0),
+                        )
+                        .ok(),
+                        "Focus",
+                    ),
+                    "transaction" => (
+                        conn.query_row(
+                            "SELECT COALESCE(NULLIF(merchant, ''), category) FROM transactions WHERE id = ?1",
+                            params![sid],
+                            |r| r.get(0),
+                        )
+                        .ok(),
+                        "Finance",
+                    ),
+                    "budget" => (Some("Monthly Budget".to_string()), "Finance"),
+                    "savings_goal" => (
+                        conn.query_row("SELECT name FROM savings_goals WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Finance",
+                    ),
+                    "mood_log" => (Some("Daily Mood Check-in".to_string()), "Wellness"),
+                    "water_log" => (Some("Water Intake".to_string()), "Wellness"),
+                    "sleep_log" => (Some("Sleep Log".to_string()), "Wellness"),
+                    "exercise" => (Some("Workout Logged".to_string()), "Wellness"),
+                    "health_metric" => (
+                        conn.query_row("SELECT name FROM health_metrics WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Wellness",
+                    ),
+                    _ => (None, "Activity"),
+                };
+                json!({
+                    "id": id,
+                    "source_type": source_type,
+                    "source_title": source_title,
+                    "category": category,
+                    "xp": xp,
+                    "created_at": created_at,
+                })
+            })
+            .collect()
+    };
 
     Ok(json!({
         "total_xp": total_xp,

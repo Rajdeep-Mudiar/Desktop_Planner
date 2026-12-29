@@ -87,7 +87,7 @@ export default function JournalPage() {
     <div className="space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Private Journal"
-        subtitle="AES-256-GCM encrypted at rest · explicit per-entry local AI permission"
+        subtitle="Capture reflections, gratitude, and daily highlights"
         actions={
           <div className="flex flex-wrap gap-2">
             {(['morning', 'evening', 'gratitude'] as const).map((t) => (
@@ -111,7 +111,7 @@ export default function JournalPage() {
           </div>
           <div className="flex-1 overflow-y-auto space-y-2 max-h-[520px]">
             {entries.length === 0 ? (
-              <EmptyState icon={BookOpenText} color="blush" title="Your private journal" description="Write freely — entries are encrypted locally using Windows DPAPI + AES-256-GCM." />
+              <EmptyState icon={BookOpenText} color="blush" title="Your private journal" description="Start writing your thoughts and daily reflections here." />
             ) : (
               entries.map((en) => (
                 <button
