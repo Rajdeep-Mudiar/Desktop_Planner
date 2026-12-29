@@ -17,14 +17,6 @@ A complete, privacy-focused **Windows desktop application** that brings together
   <img src="https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11" />
 </p>
 
-<p>
-  <a href="#-screenshots">Screenshots</a> •
-  <a href="#-features">Features</a> •
-  <a href="#-local-ai-life-os-ai">Local AI</a> •
-  <a href="#-tech-stack">Tech Stack</a> •
-  <a href="#-building-from-source">Build</a>
-</p>
-
 </div>
 
 ---
