@@ -269,6 +269,19 @@ export function ToastStack() {
         >
           {t.tone === 'error' ? <AlertCircle size={16} /> : t.tone === 'info' ? <Info size={16} /> : <CheckCircle2 size={16} />}
           <span className="flex-1">{t.message}</span>
+          {t.action && (
+            <button
+              type="button"
+              onClick={() => {
+                void t.action?.onClick();
+                dismissToast(t.id);
+              }}
+              className="px-2.5 py-0.5 rounded-full text-[11.5px] font-extrabold bg-white/85 hover:bg-white transition-colors shrink-0"
+              style={{ color: '#5B43C4', boxShadow: '0 2px 6px rgba(74,58,112,0.12)' }}
+            >
+              {t.action.label}
+            </button>
+          )}
           <button onClick={() => dismissToast(t.id)} aria-label="Dismiss toast" className="opacity-70 hover:opacity-100">
             <X size={14} />
           </button>

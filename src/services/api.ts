@@ -43,6 +43,25 @@ export function todayStr(): string {
   return `${y}-${m}-${day}`;
 }
 
+export function addDaysLocalStr(baseIso: string, days: number): string {
+  const parts = baseIso.split('-').map(Number);
+  const dt =
+    parts.length === 3 && !parts.some((n) => Number.isNaN(n))
+      ? new Date(parts[0], parts[1] - 1, parts[2] + days)
+      : (() => {
+          const n = new Date();
+          return new Date(n.getFullYear(), n.getMonth(), n.getDate() + days);
+        })();
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const day = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function tomorrowStr(): string {
+  return addDaysLocalStr(todayStr(), 1);
+}
+
 export function monthKeyStr(): string {
   return todayStr().slice(0, 7);
 }

@@ -1,10 +1,16 @@
 import { create } from 'zustand';
 import { api, isTauri } from '@/services/api';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+}
+
 export interface ToastItem {
   id: string;
   message: string;
   tone: 'success' | 'error' | 'info';
+  action?: ToastAction;
 }
 
 interface AppStore {
@@ -21,7 +27,7 @@ interface AppStore {
   setLocked: (v: boolean) => void;
   setQuickAddOpen: (v: boolean) => void;
   setSearchOpen: (v: boolean) => void;
-  toast: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  toast: (message: string, tone?: 'success' | 'error' | 'info', action?: ToastAction) => void;
   dismissToast: (id: string) => void;
 }
 
@@ -79,10 +85,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setQuickAddOpen: (v) => set({ quickAddOpen: v }),
   setSearchOpen: (v) => set({ searchOpen: v }),
 
-  toast: (message, tone = 'success') => {
+  toast: (message, tone = 'success', action) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    set((s) => ({ toasts: [...s.toasts.slice(-4), { id, message, tone }] }));
-    window.setTimeout(() => get().dismissToast(id), 3400);
+    set((s) => ({ toasts: [...s.toasts.slice(-4), { id, message, tone, action }] }));
+    window.setTimeout(() => get().dismissToast(id), action ? 5500 : 3400);
   },
 
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

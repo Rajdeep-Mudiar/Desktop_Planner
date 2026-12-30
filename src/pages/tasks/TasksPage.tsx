@@ -11,8 +11,11 @@ import {
   Clock,
   Hourglass,
   Tag,
+  Calendar,
+  CalendarClock,
+  AlertTriangle,
 } from 'lucide-react';
-import { api, isTauri, todayStr } from '@/services/api';
+import { api, isTauri, todayStr, tomorrowStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { Goal, PastelColor, ProjectItem, Task } from '@/types';
 import { ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
@@ -43,6 +46,36 @@ function formatEstimate(mins?: number | null): string | null {
   return `${mins}m`;
 }
 
+function formatDateChip(iso: string, today: string, tomorrow: string): string {
+  if (iso === today) return 'Today';
+  if (iso === tomorrow) return 'Tomorrow';
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return iso;
+  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+  return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function buildUpdatePayload(t: Task, dueDate: string | null) {
+  return {
+    title: t.title,
+    description: t.description || '',
+    status: t.status,
+    priority: t.priority,
+    category: t.category || 'Personal',
+    start_date: t.start_date || null,
+    due_date: dueDate,
+    due_time: t.due_time || null,
+    estimated_minutes: t.estimated_minutes ?? null,
+    goal_id: t.goal_id || null,
+    project_id: t.project_id || null,
+    roadmap_id: t.roadmap_id || null,
+    event_id: t.event_id || null,
+    recurrence_rule: t.recurrence_rule || null,
+    notes: t.notes || '',
+    tags: t.tags || [],
+  };
+}
+
 export default function TasksPage() {
   const { toast } = useAppStore();
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -56,6 +89,8 @@ export default function TasksPage() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [subtaskText, setSubtaskText] = useState<Record<string, string>>({});
+  const [bulkDate, setBulkDate] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [form, setForm] = useState({
     title: '',
@@ -96,6 +131,13 @@ export default function TasksPage() {
   }, [loadData]);
 
   const today = todayStr();
+  const tomorrow = tomorrowStr();
+
+  const overdueTasks = useMemo(
+    () => tasks.filter((t) => Boolean(t.due_date && t.due_date < today && t.status !== 'done')),
+    [tasks, today],
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
@@ -177,6 +219,77 @@ export default function TasksPage() {
     }
   };
 
+  const rescheduleTask = async (t: Task, newDate: string) => {
+    if (!newDate || t.due_date === newDate) return;
+    const prevDate = t.due_date ?? null;
+    // Optimistic local state update so Overdue badge & filter clear instantly
+    setTasks((prev) => prev.map((item) => (item.id === t.id ? { ...item, due_date: newDate } : item)));
+    try {
+      await api('update_task', { id: t.id, input: buildUpdatePayload(t, newDate) });
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+      const label = formatDateChip(newDate, today, tomorrow);
+      toast(`Moved "${t.title}" to ${label}`, 'success', {
+        label: 'Undo',
+        onClick: async () => {
+          setTasks((prev) => prev.map((item) => (item.id === t.id ? { ...item, due_date: prevDate } : item)));
+          try {
+            await api('update_task', { id: t.id, input: buildUpdatePayload(t, prevDate) });
+            await loadData();
+            window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+            toast('Reschedule undone', 'info');
+          } catch (err) {
+            toast(String(err), 'error');
+          }
+        },
+      });
+    } catch (err) {
+      setTasks((prev) => prev.map((item) => (item.id === t.id ? { ...item, due_date: prevDate } : item)));
+      toast(String(err), 'error');
+    }
+  };
+
+  const rescheduleAllOverdue = async (newDate: string) => {
+    if (!newDate || overdueTasks.length === 0 || bulkBusy) return;
+    const snapshot = overdueTasks.map((t) => ({ task: t, prevDate: t.due_date ?? null }));
+    const idSet = new Set(snapshot.map((x) => x.task.id));
+    setBulkBusy(true);
+    setTasks((prev) => prev.map((item) => (idSet.has(item.id) ? { ...item, due_date: newDate } : item)));
+    try {
+      await Promise.all(
+        snapshot.map(({ task }) => api('update_task', { id: task.id, input: buildUpdatePayload(task, newDate) })),
+      );
+      setBulkDate('');
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+      const label = formatDateChip(newDate, today, tomorrow);
+      toast(`Moved ${snapshot.length} overdue ${snapshot.length === 1 ? 'task' : 'tasks'} to ${label}`, 'success', {
+        label: 'Undo',
+        onClick: async () => {
+          const prevMap = new Map(snapshot.map((x) => [x.task.id, x.prevDate]));
+          setTasks((prev) =>
+            prev.map((item) => (prevMap.has(item.id) ? { ...item, due_date: prevMap.get(item.id) ?? null } : item)),
+          );
+          try {
+            await Promise.all(
+              snapshot.map(({ task, prevDate }) =>
+                api('update_task', { id: task.id, input: buildUpdatePayload(task, prevDate) }),
+              ),
+            );
+            await loadData();
+            window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+            toast('Bulk reschedule undone', 'info');
+          } catch (err) {
+            toast(String(err), 'error');
+          }
+        },
+      });
+    } catch (err) {
+      await loadData();
+      toast(String(err), 'error');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
@@ -206,9 +319,20 @@ export default function TasksPage() {
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`px-3.5 py-1.5 rounded-full text-[12px] font-extrabold capitalize transition-all ${filter === f ? 'bg-[#6B52D6] text-white' : 'bg-canvas-alt text-ink-secondary hover:bg-lavender-tint'}`}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-extrabold capitalize transition-all inline-flex items-center gap-1.5 ${
+                filter === f ? 'bg-[#6B52D6] text-white' : 'bg-canvas-alt text-ink-secondary hover:bg-lavender-tint'
+              }`}
             >
-              {f}
+              <span>{f}</span>
+              {f === 'overdue' && overdueTasks.length > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-extrabold tabular-nums ${
+                    filter === f ? 'bg-white/25 text-white' : 'bg-peach-tint text-peach-dark'
+                  }`}
+                >
+                  {overdueTasks.length}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -226,6 +350,67 @@ export default function TasksPage() {
           </select>
         </div>
       </div>
+
+      {/* Bulk Rescheduling Bar for Overdue Tab */}
+      {filter === 'overdue' && overdueTasks.length > 0 && (
+        <div
+          className="clay-tinted p-3.5 flex flex-wrap items-center justify-between gap-3"
+          style={{ background: 'linear-gradient(135deg, #FCEBE3 0%, #FFFDFB 60%, #EFEAFD 100%)' }}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className="w-8 h-8 rounded-[10px] inline-flex items-center justify-center shrink-0"
+              style={{ background: '#F9D5C4', color: '#8F3F24', boxShadow: 'var(--shadow-clay-icon)' }}
+            >
+              <AlertTriangle size={16} />
+            </span>
+            <div>
+              <div className="text-[13px] font-extrabold text-ink tabular-nums">
+                {overdueTasks.length} overdue {overdueTasks.length === 1 ? 'task' : 'tasks'}
+              </div>
+              <div className="text-[11.5px] font-semibold text-ink-muted">
+                Move all overdue tasks to catch up quickly
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void rescheduleAllOverdue(today)}
+              className="clay-btn-primary px-3.5 py-1.5 text-[12px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <Calendar size={13} /> Move all to Today
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => void rescheduleAllOverdue(tomorrow)}
+              className="clay-btn-secondary px-3.5 py-1.5 text-[12px] font-bold text-[#5B43C4] inline-flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <CalendarClock size={13} /> Move all to Tomorrow
+            </button>
+            <div className="inline-flex items-center gap-1.5 bg-white/80 rounded-full pl-2.5 pr-1 py-1" style={{ boxShadow: 'var(--shadow-clay-inset)' }}>
+              <input
+                type="date"
+                value={bulkDate}
+                onChange={(e) => setBulkDate(e.target.value)}
+                aria-label="Pick date for all overdue tasks"
+                className="bg-transparent text-[12px] font-bold text-ink outline-none"
+              />
+              <button
+                type="button"
+                disabled={!bulkDate || bulkBusy}
+                onClick={() => void rescheduleAllOverdue(bulkDate)}
+                className="px-3 py-1 rounded-full text-[11.5px] font-bold bg-[#6B52D6] text-white disabled:opacity-40 transition-opacity"
+              >
+                Move all
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {view === 'list' ? (
         <div className="space-y-2.5">
@@ -303,8 +488,60 @@ export default function TasksPage() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button onClick={() => setSubtaskText((p) => ({ ...p, [t.id]: p[t.id] ?? '' }))} className="px-2 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-full">
+                      {t.status !== 'done' && (
+                        <div className="flex flex-wrap items-center gap-1 mr-0.5">
+                          {t.due_date !== today && (
+                            <button
+                              type="button"
+                              onClick={() => void rescheduleTask(t, today)}
+                              title={`Set due date to Today (${today})`}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                                isOverdue
+                                  ? 'bg-[#6B52D6] text-white hover:bg-[#5A41C4]'
+                                  : 'bg-lavender-tint/80 text-lavender-dark hover:bg-lavender-tint'
+                              }`}
+                            >
+                              Today
+                            </button>
+                          )}
+                          {t.due_date !== tomorrow && (
+                            <button
+                              type="button"
+                              onClick={() => void rescheduleTask(t, tomorrow)}
+                              title={`Set due date to Tomorrow (${tomorrow})`}
+                              className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-lavender-tint/80 text-lavender-dark hover:bg-[#DDD3FB] transition-colors"
+                            >
+                              Tomorrow
+                            </button>
+                          )}
+                          <label
+                            title="Pick a specific due date"
+                            onClick={(e) => {
+                              const input = e.currentTarget.querySelector('input');
+                              try {
+                                input?.showPicker?.();
+                              } catch {
+                                /* fallback to native input click */
+                              }
+                            }}
+                            className="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark transition-colors cursor-pointer"
+                          >
+                            <Calendar size={11} />
+                            <span>Pick date</span>
+                            <input
+                              type="date"
+                              value={t.due_date || ''}
+                              onChange={(e) => {
+                                if (e.target.value) void rescheduleTask(t, e.target.value);
+                              }}
+                              aria-label={`Pick due date for ${t.title}`}
+                              className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                            />
+                          </label>
+                        </div>
+                      )}
+                      <button onClick={() => setSubtaskText((p) => ({ ...p, [t.id]: p[t.id] ?? '' }))} className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint">
                         + Subtask
                       </button>
                       <button onClick={() => openEdit(t)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit task"><Edit3 size={15} /></button>
