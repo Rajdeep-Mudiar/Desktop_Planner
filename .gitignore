@@ -17,13 +17,29 @@ src-tauri/gen/schemas/
 
 # Built desktop executables & installers
 /life-os.exe
+/LIFE-OS-mobile.apk
 *.exe
+*.apk
+*.idsig
+*.aab
+*.jks
+*.keystore
 *.msi
 *.nsis
 *.dmg
 *.AppImage
 *.deb
 *.rpm
+
+# Mobile Android generated build outputs
+mobile_app/node_modules/
+mobile_app/dist/
+mobile_app/src-tauri/target/
+mobile_app/src-tauri/gen/android/app/build/
+mobile_app/src-tauri/gen/android/build/
+mobile_app/src-tauri/gen/android/.gradle/
+mobile_app/src-tauri/gen/android/local.properties
+mobile_app/src-tauri/gen/android/app/src/main/jniLibs/
 
 # Personal local data, databases, backups & keys (never commit!)
 LIFE_OS_DATA/

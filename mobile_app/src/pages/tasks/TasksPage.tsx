@@ -1,0 +1,495 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Plus,
+  CheckCircle2,
+  Circle,
+  Trash2,
+  Edit3,
+  List,
+  Columns3,
+  Search,
+  Clock,
+  Hourglass,
+  Tag,
+} from 'lucide-react';
+import { api, isTauri, todayStr } from '@/services/api';
+import { useAppStore } from '@/stores/appStore';
+import type { Goal, PastelColor, ProjectItem, Task } from '@/types';
+import { ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+
+const PRIORITY_COLOR: Record<string, PastelColor> = {
+  low: 'mint',
+  medium: 'sky',
+  high: 'peach',
+  urgent: 'blush',
+};
+
+const EST_TIME_PRESETS = [
+  { label: '15m', minutes: 15 },
+  { label: '30m', minutes: 30 },
+  { label: '45m', minutes: 45 },
+  { label: '1h', minutes: 60 },
+  { label: '2h', minutes: 120 },
+  { label: '3h', minutes: 180 },
+];
+
+function formatEstimate(mins?: number | null): string | null {
+  if (!mins || mins <= 0) return null;
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${mins}m`;
+}
+
+export default function TasksPage() {
+  const { toast } = useAppStore();
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [view, setView] = useState<'list' | 'kanban'>('list');
+  const [filter, setFilter] = useState<'all' | 'today' | 'upcoming' | 'overdue' | 'completed'>('all');
+  const [search, setSearch] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Task | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
+  const [subtaskText, setSubtaskText] = useState<Record<string, string>>({});
+
+  const [form, setForm] = useState({
+    title: '',
+    description: '',
+    status: 'todo' as 'todo' | 'in_progress' | 'done',
+    priority: 'medium' as 'low' | 'medium' | 'high' | 'urgent',
+    category: 'Personal',
+    due_date: todayStr(),
+    due_time: '',
+    estimated_minutes: '',
+    goal_id: '',
+    project_id: '',
+    recurrence_rule: '',
+    tags: '',
+  });
+
+  const loadData = useCallback(async () => {
+    if (!isTauri()) return;
+    try {
+      const [t, g, p] = await Promise.all([
+        api<Task[]>('list_tasks'),
+        api<Goal[]>('list_goals'),
+        api<ProjectItem[]>('list_projects'),
+      ]);
+      setTasks(t);
+      setGoals(g);
+      setProjects(p);
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    void loadData();
+    const h = () => void loadData();
+    window.addEventListener('lifeos-data-changed', h);
+    return () => window.removeEventListener('lifeos-data-changed', h);
+  }, [loadData]);
+
+  const today = todayStr();
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (filter === 'today' && t.due_date !== today) return false;
+      if (filter === 'upcoming' && (!t.due_date || t.due_date <= today || t.status === 'done')) return false;
+      if (filter === 'overdue' && (!t.due_date || t.due_date >= today || t.status === 'done')) return false;
+      if (filter === 'completed' && t.status !== 'done') return false;
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+      if (q && !t.title.toLowerCase().includes(q) && !t.description.toLowerCase().includes(q) && !t.category.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [tasks, filter, search, priorityFilter, today]);
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ title: '', description: '', status: 'todo', priority: 'medium', category: 'Personal', due_date: today, due_time: '', estimated_minutes: '', goal_id: '', project_id: '', recurrence_rule: '', tags: '' });
+    setModalOpen(true);
+  };
+
+  const openEdit = (t: Task) => {
+    setEditing(t);
+    setForm({
+      title: t.title,
+      description: t.description,
+      status: t.status,
+      priority: t.priority,
+      category: t.category,
+      due_date: t.due_date || '',
+      due_time: t.due_time || '',
+      estimated_minutes: t.estimated_minutes && t.estimated_minutes > 0 ? String(t.estimated_minutes) : '',
+      goal_id: t.goal_id || '',
+      project_id: t.project_id || '',
+      recurrence_rule: t.recurrence_rule || '',
+      tags: (t.tags || []).join(', '),
+    });
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedEst = parseInt(form.estimated_minutes, 10);
+    const payload = {
+      title: form.title,
+      description: form.description,
+      status: form.status,
+      priority: form.priority,
+      category: form.category,
+      due_date: form.due_date || null,
+      due_time: form.due_time || null,
+      estimated_minutes: Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : null,
+      goal_id: form.goal_id || null,
+      project_id: form.project_id || null,
+      recurrence_rule: form.recurrence_rule || null,
+      tags: form.tags.split(',').map((s) => s.trim()).filter(Boolean),
+    };
+    try {
+      if (editing) {
+        await api('update_task', { id: editing.id, input: payload });
+        toast('Task updated');
+      } else {
+        await api('create_task', { input: payload });
+        toast('Task created!');
+      }
+      setModalOpen(false);
+      await loadData();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const setStatus = async (id: string, status: 'todo' | 'in_progress' | 'done') => {
+    try {
+      await api('set_task_status', { id, status });
+      await loadData();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-5 max-w-[1440px] mx-auto">
+      <PageHeader
+        title="Task Manager"
+        subtitle={`${tasks.filter((t) => t.status !== 'done').length} open · ${tasks.filter((t) => t.status === 'done').length} completed`}
+        actions={
+          <>
+            <div className="flex bg-canvas-alt p-1 rounded-full">
+              <button onClick={() => setView('list')} className={`px-3 py-1 rounded-full text-[12px] font-bold inline-flex items-center gap-1 ${view === 'list' ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted'}`}>
+                <List size={14} /> List
+              </button>
+              <button onClick={() => setView('kanban')} className={`px-3 py-1 rounded-full text-[12px] font-bold inline-flex items-center gap-1 ${view === 'kanban' ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted'}`}>
+                <Columns3 size={14} /> Board
+              </button>
+            </div>
+            <button onClick={openCreate} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
+              <Plus size={16} /> New Task
+            </button>
+          </>
+        }
+      />
+
+      {/* Filter Bar */}
+      <div className="clay-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['all', 'today', 'upcoming', 'overdue', 'completed'] as const).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-extrabold capitalize transition-all ${filter === f ? 'bg-[#6B52D6] text-white' : 'bg-canvas-alt text-ink-secondary hover:bg-lavender-tint'}`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search tasks..." className="clay-input pl-8 pr-3 py-1.5 text-[12.5px] w-48" />
+          </div>
+          <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="clay-input px-3 py-1.5 text-[12.5px]">
+            <option value="all">All priorities</option>
+            <option value="urgent">Urgent</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+      </div>
+
+      {view === 'list' ? (
+        <div className="space-y-2.5">
+          {filtered.length === 0 ? (
+            <div className="clay-card p-6">
+              <EmptyState icon={CheckCircle2} title="No matching tasks" description="Create a new task or adjust your filters." action={<button onClick={openCreate} className="clay-btn-primary px-5 py-2 text-[13px] font-bold">Add Task</button>} />
+            </div>
+          ) : (
+            filtered.map((t) => {
+              const isOverdue = t.due_date && t.due_date < today && t.status !== 'done';
+              return (
+                <div key={t.id} className="clay-card p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <button onClick={() => setStatus(t.id, t.status === 'done' ? 'todo' : 'done')} className="mt-0.5 shrink-0" aria-label="Toggle complete">
+                        {t.status === 'done' ? <CheckCircle2 size={21} className="text-[#3DA56D]" /> : <Circle size={21} className="text-ink-muted hover:text-[#6B52D6]" />}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`text-[14.5px] font-extrabold ${t.status === 'done' ? 'line-through text-ink-muted' : 'text-ink'}`}>{t.title}</span>
+                          <StatusPill color={PRIORITY_COLOR[t.priority] || 'lavender'}>{t.priority}</StatusPill>
+                          <StatusPill color={t.status === 'done' ? 'mint' : t.status === 'in_progress' ? 'butter' : 'sky'}>{t.status.replace('_', ' ')}</StatusPill>
+                          {isOverdue && <StatusPill color="peach">Overdue</StatusPill>}
+                        </div>
+                        {t.description && <p className="text-[12.5px] text-ink-secondary mt-1">{t.description}</p>}
+                        <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11.5px] font-semibold text-ink-muted">
+                          <span>{t.category}</span>
+                          {t.due_date && <span className="inline-flex items-center gap-1"><Clock size={12} /> {t.due_date}{t.due_time ? ` ${t.due_time}` : ''}</span>}
+                          {formatEstimate(t.estimated_minutes) && (
+                            <span className="inline-flex items-center gap-1 text-lavender-dark bg-lavender-tint/70 px-2 py-0.5 rounded-full font-bold tabular-nums">
+                              <Hourglass size={11} /> ~{formatEstimate(t.estimated_minutes)}
+                            </span>
+                          )}
+                          {(t.tags || []).map((tag) => (
+                            <span key={tag} className="inline-flex items-center gap-1 text-[#5B43C4]"><Tag size={11} /> {tag}</span>
+                          ))}
+                        </div>
+
+                        {/* Subtasks */}
+                        {(t.subtasks.length > 0 || subtaskText[t.id] !== undefined) && (
+                          <div className="mt-2.5 pl-1 space-y-1.5">
+                            {t.subtasks.map((s) => (
+                              <div key={s.id} className="flex items-center gap-2 text-[12.5px]">
+                                <button
+                                  onClick={async () => {
+                                    await api('toggle_task_subtask', { id: s.id, completed: !s.completed });
+                                    await loadData();
+                                  }}
+                                >
+                                  {s.completed ? <CheckCircle2 size={15} className="text-[#3DA56D]" /> : <Circle size={15} className="text-ink-muted" />}
+                                </button>
+                                <span className={s.completed ? 'line-through text-ink-muted' : 'text-ink-secondary font-semibold'}>{s.title}</span>
+                              </div>
+                            ))}
+                            <form
+                              className="flex gap-2 mt-1"
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                const txt = (subtaskText[t.id] || '').trim();
+                                if (!txt) return;
+                                await api('add_task_subtask', { taskId: t.id, title: txt });
+                                setSubtaskText((prev) => ({ ...prev, [t.id]: '' }));
+                                await loadData();
+                              }}
+                            >
+                              <input
+                                value={subtaskText[t.id] || ''}
+                                onChange={(e) => setSubtaskText((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                                placeholder="Add subtask..."
+                                className="clay-input px-2.5 py-1 text-[12px] w-52"
+                              />
+                              <button type="submit" className="text-[11.5px] font-bold text-[#6B52D6]">+ Add</button>
+                            </form>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button onClick={() => setSubtaskText((p) => ({ ...p, [t.id]: p[t.id] ?? '' }))} className="px-2 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint">
+                        + Subtask
+                      </button>
+                      <button onClick={() => openEdit(t)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit task"><Edit3 size={15} /></button>
+                      <button onClick={() => setDeleteTarget(t)} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]" aria-label="Delete task"><Trash2 size={15} /></button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {(['todo', 'in_progress', 'done'] as const).map((col) => {
+            const colTasks = filtered.filter((t) => t.status === col);
+            const label = col === 'todo' ? 'To Do' : col === 'in_progress' ? 'In Progress' : 'Completed';
+            return (
+              <div
+                key={col}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={async (e) => {
+                  const id = e.dataTransfer.getData('text/plain');
+                  if (id) await setStatus(id, col);
+                }}
+                className="clay-tinted p-4 min-h-[340px]"
+                style={{ background: col === 'done' ? '#E6F6EC' : col === 'in_progress' ? '#FEF3D4' : '#EFEAFD' }}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-[14px] font-extrabold text-ink">{label}</h3>
+                  <span className="px-2 py-0.5 rounded-full bg-white/80 text-[11.5px] font-extrabold text-ink">{colTasks.length}</span>
+                </div>
+                <div className="space-y-2.5">
+                  {colTasks.map((t) => (
+                    <div
+                      key={t.id}
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)}
+                      className="clay-card p-3.5 cursor-grab active:cursor-grabbing"
+                    >
+                      <div className="text-[13.5px] font-extrabold text-ink">{t.title}</div>
+                      <div className="flex items-center justify-between gap-2 mt-2">
+                        <div className="flex items-center gap-1.5">
+                          <StatusPill color={PRIORITY_COLOR[t.priority] || 'lavender'}>{t.priority}</StatusPill>
+                          {formatEstimate(t.estimated_minutes) && (
+                            <span className="text-[10.5px] font-bold text-lavender-dark bg-lavender-tint/70 px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums">
+                              <Hourglass size={10} /> {formatEstimate(t.estimated_minutes)}
+                            </span>
+                          )}
+                        </div>
+                        {t.due_date && <span className="text-[11px] font-bold text-ink-muted">{t.due_date}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? 'Edit Task' : 'New Task'}>
+        <form onSubmit={handleSave} className="space-y-3.5">
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Title</label>
+            <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="clay-input w-full px-3.5 py-2.5 text-[14px]" />
+          </div>
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Description</label>
+            <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="clay-input w-full px-3.5 py-2 text-[13.5px]" />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Status</label>
+              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as never })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="done">Done</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Priority</label>
+              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as never })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="urgent">Urgent</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Category</label>
+              <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Date</label>
+              <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Time</label>
+              <input type="time" value={form.due_time} onChange={(e) => setForm({ ...form, due_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+            </div>
+            <div>
+              <label htmlFor="task-est-minutes" className="block text-[12px] font-bold text-ink-secondary mb-1">
+                Est. Time (min)
+                {parseInt(form.estimated_minutes, 10) >= 60 && (
+                  <span className="text-lavender-dark font-semibold ml-1.5">
+                    = {formatEstimate(parseInt(form.estimated_minutes, 10))}
+                  </span>
+                )}
+              </label>
+              <input
+                id="task-est-minutes"
+                type="number"
+                min={1}
+                max={1440}
+                value={form.estimated_minutes}
+                onChange={(e) => setForm({ ...form, estimated_minutes: e.target.value })}
+                placeholder="e.g., 45"
+                className="clay-input w-full px-3 py-2 text-[13px] tabular-nums"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 -mt-1">
+            <span className="text-[11px] font-bold text-ink-muted mr-1">Quick estimate:</span>
+            {EST_TIME_PRESETS.map((p) => {
+              const active = parseInt(form.estimated_minutes, 10) === p.minutes;
+              return (
+                <button
+                  key={p.minutes}
+                  type="button"
+                  onClick={() => setForm({ ...form, estimated_minutes: active ? '' : String(p.minutes) })}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                    active
+                      ? 'bg-[#6B52D6] text-white'
+                      : 'bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Link Goal</label>
+              <select value={form.goal_id} onChange={(e) => setForm({ ...form, goal_id: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]">
+                <option value="">None</option>
+                {goals.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Link Project</label>
+              <select value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]">
+                <option value="">None</option>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Tags (comma separated)</label>
+            <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="dsa, urgent, deep-work" className="clay-input w-full px-3 py-2 text-[13px]" />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setModalOpen(false)} className="clay-btn-secondary px-4 py-2 text-[13px] font-bold">Cancel</button>
+            <button type="submit" className="clay-btn-primary px-5 py-2 text-[13px] font-bold">{editing ? 'Save Changes' : 'Create Task'}</button>
+          </div>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete Task"
+        message={`Delete "${deleteTarget?.title}"?`}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (deleteTarget) {
+            await api('delete_task', { id: deleteTarget.id });
+            toast('Task deleted');
+            setDeleteTarget(null);
+            await loadData();
+            window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+          }
+        }}
+      />
+    </div>
+  );
+}
