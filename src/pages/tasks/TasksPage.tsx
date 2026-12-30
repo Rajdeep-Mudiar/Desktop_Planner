@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Plus,
   CheckCircle2,
@@ -17,8 +18,15 @@ import {
 } from 'lucide-react';
 import { api, isTauri, todayStr, tomorrowStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
-import type { Goal, PastelColor, ProjectItem, Task } from '@/types';
+import type { Goal, PastelColor, ProjectItem, Task, TaskSubtask } from '@/types';
 import { ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+import { CategoryCombobox, saveTaskCategory } from '@/components/ui/CategoryCombobox';
+import {
+  SubtaskMetaBar,
+  SubtaskSection,
+  loadCollapsedSubtasks,
+  saveCollapsedSubtasks,
+} from '@/components/tasks/SubtaskSection';
 
 const PRIORITY_COLOR: Record<string, PastelColor> = {
   low: 'mint',
@@ -78,6 +86,7 @@ function buildUpdatePayload(t: Task, dueDate: string | null) {
 
 export default function TasksPage() {
   const { toast } = useAppStore();
+  const navigate = useNavigate();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
@@ -89,6 +98,10 @@ export default function TasksPage() {
   const [editing, setEditing] = useState<Task | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [subtaskText, setSubtaskText] = useState<Record<string, string>>({});
+  const [subtaskFocusTick, setSubtaskFocusTick] = useState<Record<string, number>>({});
+  const [collapsedSubtasks, setCollapsedSubtasks] = useState<Record<string, boolean>>(() =>
+    loadCollapsedSubtasks(),
+  );
   const [bulkDate, setBulkDate] = useState('');
   const [bulkBusy, setBulkBusy] = useState(false);
 
@@ -138,6 +151,11 @@ export default function TasksPage() {
     [tasks, today],
   );
 
+  const existingTaskCategories = useMemo(
+    () => tasks.map((t) => t.category).filter(Boolean),
+    [tasks],
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
@@ -179,12 +197,13 @@ export default function TasksPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedEst = parseInt(form.estimated_minutes, 10);
+    const savedCategory = saveTaskCategory(form.category || 'Personal');
     const payload = {
       title: form.title,
       description: form.description,
       status: form.status,
       priority: form.priority,
-      category: form.category,
+      category: savedCategory,
       due_date: form.due_date || null,
       due_time: form.due_time || null,
       estimated_minutes: Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : null,
@@ -217,6 +236,142 @@ export default function TasksPage() {
     } catch (err) {
       toast(String(err), 'error');
     }
+  };
+
+  const toggleSubtasksCollapsed = (taskId: string) => {
+    setCollapsedSubtasks((prev) => {
+      const next = { ...prev, [taskId]: !prev[taskId] };
+      saveCollapsedSubtasks(next);
+      return next;
+    });
+  };
+
+  const handleAddSubtask = async (taskId: string, title: string) => {
+    try {
+      await api('add_task_subtask', { taskId, title });
+      await loadData();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleAddManySubtasks = async (taskId: string, titles: string[]) => {
+    try {
+      for (const title of titles) {
+        await api('add_task_subtask', { taskId, title });
+      }
+      await loadData();
+      toast(`Added ${titles.length} subtasks`);
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleToggleSubtask = async (_task: Task, sub: TaskSubtask): Promise<boolean> => {
+    try {
+      const awarded = await api<boolean>('toggle_task_subtask', {
+        id: sub.id,
+        completed: !sub.completed,
+      });
+      if (awarded) {
+        toast('+5 XP · Subtask completed!');
+        window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+      }
+      await loadData();
+      return Boolean(awarded);
+    } catch (err) {
+      toast(String(err), 'error');
+      return false;
+    }
+  };
+
+  const handleUpdateSubtaskTitle = async (subtaskId: string, title: string) => {
+    try {
+      await api('update_task_subtask', { id: subtaskId, title });
+      await loadData();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleSetSubtaskEstimate = async (subtaskId: string, minutes: number | null) => {
+    try {
+      await api('set_task_subtask_estimate', { id: subtaskId, estimatedMinutes: minutes });
+      await loadData();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleReorderSubtasks = async (taskId: string, orderedIds: string[]) => {
+    // Optimistically update order locally for crisp drag-and-drop feel
+    setTasks((prev) =>
+      prev.map((task) => {
+        if (task.id !== taskId) return task;
+        const map = new Map(task.subtasks.map((s) => [s.id, s]));
+        const reordered = orderedIds
+          .map((id, idx) => {
+            const item = map.get(id);
+            return item ? { ...item, sort_order: idx } : null;
+          })
+          .filter((x): x is TaskSubtask => Boolean(x));
+        return { ...task, subtasks: reordered };
+      }),
+    );
+    try {
+      await api('reorder_task_subtasks', { taskId, orderedIds });
+    } catch (err) {
+      await loadData();
+      toast(String(err), 'error');
+    }
+  };
+
+  const handlePromoteSubtask = async (sub: TaskSubtask) => {
+    try {
+      await api('promote_subtask_to_task', { id: sub.id });
+      toast(`Promoted "${sub.title}" to a standalone task`);
+      await loadData();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleDeleteSubtask = async (subtaskId: string) => {
+    try {
+      await api('delete_task_subtask', { id: subtaskId });
+      await loadData();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleSyncParentEstimate = async (t: Task, totalMinutes: number) => {
+    try {
+      await api('update_task', {
+        id: t.id,
+        input: {
+          ...buildUpdatePayload(t, t.due_date ?? null),
+          estimated_minutes: totalMinutes,
+        },
+      });
+      toast(`Synced Est. Time to ${formatEstimate(totalMinutes) || `${totalMinutes}m`}`);
+      await loadData();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleStartSubtaskFocus = (t: Task, sub: TaskSubtask) => {
+    navigate('/focus', {
+      state: {
+        taskId: t.id,
+        subtaskId: sub.id,
+        subtaskTitle: sub.title,
+        plannedMinutes: sub.estimated_minutes ?? null,
+      },
+    });
   };
 
   const rescheduleTask = async (t: Task, newDate: string) => {
@@ -444,48 +599,36 @@ export default function TasksPage() {
                               <Hourglass size={11} /> ~{formatEstimate(t.estimated_minutes)}
                             </span>
                           )}
+                          <SubtaskMetaBar
+                            task={t}
+                            collapsed={Boolean(collapsedSubtasks[t.id])}
+                            onToggleCollapse={() => toggleSubtasksCollapsed(t.id)}
+                            onSyncParentEstimate={(mins) => void handleSyncParentEstimate(t, mins)}
+                          />
                           {(t.tags || []).map((tag) => (
                             <span key={tag} className="inline-flex items-center gap-1 text-[#5B43C4]"><Tag size={11} /> {tag}</span>
                           ))}
                         </div>
 
                         {/* Subtasks */}
-                        {(t.subtasks.length > 0 || subtaskText[t.id] !== undefined) && (
-                          <div className="mt-2.5 pl-1 space-y-1.5">
-                            {t.subtasks.map((s) => (
-                              <div key={s.id} className="flex items-center gap-2 text-[12.5px]">
-                                <button
-                                  onClick={async () => {
-                                    await api('toggle_task_subtask', { id: s.id, completed: !s.completed });
-                                    await loadData();
-                                  }}
-                                >
-                                  {s.completed ? <CheckCircle2 size={15} className="text-[#3DA56D]" /> : <Circle size={15} className="text-ink-muted" />}
-                                </button>
-                                <span className={s.completed ? 'line-through text-ink-muted' : 'text-ink-secondary font-semibold'}>{s.title}</span>
-                              </div>
-                            ))}
-                            <form
-                              className="flex gap-2 mt-1"
-                              onSubmit={async (e) => {
-                                e.preventDefault();
-                                const txt = (subtaskText[t.id] || '').trim();
-                                if (!txt) return;
-                                await api('add_task_subtask', { taskId: t.id, title: txt });
-                                setSubtaskText((prev) => ({ ...prev, [t.id]: '' }));
-                                await loadData();
-                              }}
-                            >
-                              <input
-                                value={subtaskText[t.id] || ''}
-                                onChange={(e) => setSubtaskText((prev) => ({ ...prev, [t.id]: e.target.value }))}
-                                placeholder="Add subtask..."
-                                className="clay-input px-2.5 py-1 text-[12px] w-52"
-                              />
-                              <button type="submit" className="text-[11.5px] font-bold text-[#6B52D6]">+ Add</button>
-                            </form>
-                          </div>
-                        )}
+                        <SubtaskSection
+                          task={t}
+                          expanded={!collapsedSubtasks[t.id]}
+                          showInput={subtaskText[t.id] !== undefined}
+                          draft={subtaskText[t.id] || ''}
+                          onDraftChange={(val) => setSubtaskText((prev) => ({ ...prev, [t.id]: val }))}
+                          onAddOne={handleAddSubtask}
+                          onAddMany={handleAddManySubtasks}
+                          onToggle={handleToggleSubtask}
+                          onUpdateTitle={handleUpdateSubtaskTitle}
+                          onSetEstimate={handleSetSubtaskEstimate}
+                          onReorder={handleReorderSubtasks}
+                          onPromote={handlePromoteSubtask}
+                          onDelete={handleDeleteSubtask}
+                          onStartFocus={handleStartSubtaskFocus}
+                          onMarkParentDone={(parent) => setStatus(parent.id, 'done')}
+                          autoFocusTrigger={subtaskFocusTick[t.id]}
+                        />
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-full">
@@ -541,7 +684,19 @@ export default function TasksPage() {
                           </label>
                         </div>
                       )}
-                      <button onClick={() => setSubtaskText((p) => ({ ...p, [t.id]: p[t.id] ?? '' }))} className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint">
+                      <button
+                        onClick={() => {
+                          setCollapsedSubtasks((prev) => {
+                            if (!prev[t.id]) return prev;
+                            const next = { ...prev, [t.id]: false };
+                            saveCollapsedSubtasks(next);
+                            return next;
+                          });
+                          setSubtaskText((p) => ({ ...p, [t.id]: p[t.id] ?? '' }));
+                          setSubtaskFocusTick((p) => ({ ...p, [t.id]: (p[t.id] || 0) + 1 }));
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint"
+                      >
                         + Subtask
                       </button>
                       <button onClick={() => openEdit(t)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit task"><Edit3 size={15} /></button>
@@ -612,10 +767,10 @@ export default function TasksPage() {
             <label className="block text-[12px] font-bold text-ink-secondary mb-1">Description</label>
             <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="clay-input w-full px-3.5 py-2 text-[13.5px]" />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Status</label>
-              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as never })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as never })} className="clay-input w-full h-[38px] px-2.5 text-[13px] rounded-2xl">
                 <option value="todo">To Do</option>
                 <option value="in_progress">In Progress</option>
                 <option value="done">Done</option>
@@ -623,16 +778,21 @@ export default function TasksPage() {
             </div>
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Priority</label>
-              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as never })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as never })} className="clay-input w-full h-[38px] px-2.5 text-[13px] rounded-2xl">
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
                 <option value="urgent">Urgent</option>
               </select>
             </div>
-            <div>
-              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Category</label>
-              <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+            <div className="col-span-2 sm:col-span-1">
+              <label htmlFor="task-category-combobox" className="block text-[12px] font-bold text-ink-secondary mb-1">Category</label>
+              <CategoryCombobox
+                id="task-category-combobox"
+                value={form.category}
+                onChange={(category) => setForm({ ...form, category })}
+                existingCategories={existingTaskCategories}
+              />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

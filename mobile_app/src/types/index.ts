@@ -43,6 +43,7 @@ export interface TaskSubtask {
   title: string;
   completed: boolean;
   sort_order: number;
+  estimated_minutes?: number | null;
 }
 
 export interface Task {

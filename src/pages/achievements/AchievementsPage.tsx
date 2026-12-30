@@ -93,6 +93,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
 
 const XP_META: Record<string, { label: string; icon: LucideIcon; color: PastelColor; category: string }> = {
   task_done: { label: 'Task Done', icon: CheckCircle2, color: 'mint', category: 'Productivity' },
+  subtask_done: { label: 'Subtask Done', icon: CheckCircle2, color: 'lavender', category: 'Productivity' },
   note_created: { label: 'Note Created', icon: FileText, color: 'sky', category: 'Knowledge' },
   achievement: { label: 'Achievement Unlocked', icon: Trophy, color: 'butter', category: 'Achievement' },
   goal_created: { label: 'Goal Created', icon: Target, color: 'blush', category: 'Goals' },

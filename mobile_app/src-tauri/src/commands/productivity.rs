@@ -533,8 +533,8 @@ pub fn list_tasks(state: State<AppState>) -> AppResult<Vec<Value>> {
     for t in &mut tasks {
         if let Some(tid) = t.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()) {
             let subs: Vec<Value> = conn
-                .prepare("SELECT id, title, completed, sort_order FROM task_subtasks WHERE task_id = ?1 ORDER BY sort_order ASC")?
-                .query_map(params![tid], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "completed": r.get::<_, i32>(2)? == 1, "sort_order": r.get::<_, i64>(3)? })))?
+                .prepare("SELECT id, title, completed, sort_order, estimated_minutes FROM task_subtasks WHERE task_id = ?1 ORDER BY sort_order ASC")?
+                .query_map(params![tid], |r| Ok(json!({ "id": r.get::<_, String>(0)?, "title": r.get::<_, String>(1)?, "completed": r.get::<_, i32>(2)? == 1, "sort_order": r.get::<_, i64>(3)?, "estimated_minutes": r.get::<_, Option<i64>>(4)? })))?
                 .filter_map(|x| x.ok())
                 .collect();
             let tags: Vec<String> = conn
@@ -670,22 +670,49 @@ pub fn delete_task(state: State<AppState>, id: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub fn add_task_subtask(state: State<AppState>, task_id: String, title: String) -> AppResult<String> {
+pub fn add_task_subtask(
+    state: State<AppState>,
+    task_id: String,
+    title: String,
+    estimated_minutes: Option<i64>,
+) -> AppResult<String> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Subtask title is required".into()));
+    }
     let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
     let id = Uuid::new_v4().to_string();
     let order: i64 = conn.query_row("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM task_subtasks WHERE task_id = ?1", params![task_id], |r| r.get(0)).unwrap_or(0);
+    let est = estimated_minutes.filter(|&m| m > 0 && m <= 1440);
     conn.execute(
-        "INSERT INTO task_subtasks (id, task_id, title, completed, sort_order) VALUES (?1, ?2, ?3, 0, ?4)",
-        params![id, task_id, title.trim(), order],
+        "INSERT INTO task_subtasks (id, task_id, title, completed, sort_order, estimated_minutes) VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+        params![id, task_id, trimmed, order, est],
     )?;
     Ok(id)
 }
 
 #[tauri::command]
-pub fn toggle_task_subtask(state: State<AppState>, id: String, completed: bool) -> AppResult<()> {
+pub fn toggle_task_subtask(state: State<AppState>, id: String, completed: bool) -> AppResult<bool> {
     let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    let prev: i32 = conn
+        .query_row("SELECT completed FROM task_subtasks WHERE id = ?1", params![id], |r| r.get(0))
+        .unwrap_or(0);
     conn.execute("UPDATE task_subtasks SET completed = ?1 WHERE id = ?2", params![completed as i32, id])?;
-    Ok(())
+    let mut awarded = false;
+    if prev == 0 && completed {
+        let already: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM xp_events WHERE source_type = 'subtask_done' AND source_id = ?1",
+                params![id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if already == 0 {
+            award_xp_and_check_achievements(&conn, "subtask_done", Some(&id), 5);
+            awarded = true;
+        }
+    }
+    Ok(awarded)
 }
 
 #[tauri::command]
@@ -697,6 +724,70 @@ pub fn update_task_subtask(state: State<AppState>, id: String, title: String) ->
     let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
     conn.execute("UPDATE task_subtasks SET title = ?1 WHERE id = ?2", params![trimmed, id])?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn set_task_subtask_estimate(
+    state: State<AppState>,
+    id: String,
+    estimated_minutes: Option<i64>,
+) -> AppResult<()> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    let est = estimated_minutes.filter(|&m| m > 0 && m <= 1440);
+    conn.execute(
+        "UPDATE task_subtasks SET estimated_minutes = ?1 WHERE id = ?2",
+        params![est, id],
+    )?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reorder_task_subtasks(
+    state: State<AppState>,
+    task_id: String,
+    ordered_ids: Vec<String>,
+) -> AppResult<()> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    for (idx, sub_id) in ordered_ids.iter().enumerate() {
+        conn.execute(
+            "UPDATE task_subtasks SET sort_order = ?1 WHERE id = ?2 AND task_id = ?3",
+            params![idx as i64, sub_id, task_id],
+        )?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn promote_subtask_to_task(state: State<AppState>, id: String) -> AppResult<String> {
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    let (task_id, title, completed, est): (String, String, i32, Option<i64>) = conn.query_row(
+        "SELECT task_id, title, completed, estimated_minutes FROM task_subtasks WHERE id = ?1",
+        params![id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
+    let (priority, category, due_date, goal_id, project_id): (
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ) = conn.query_row(
+        "SELECT priority, category, due_date, goal_id, project_id FROM tasks WHERE id = ?1",
+        params![task_id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+    )?;
+    let new_id = Uuid::new_v4().to_string();
+    let ts = now_iso();
+    let status = if completed == 1 { "done" } else { "todo" };
+    let completed_at = if completed == 1 { Some(ts.clone()) } else { None };
+    conn.execute(
+        "INSERT INTO tasks (id, title, description, status, priority, category, due_date, estimated_minutes, goal_id, project_id, notes, completed_at, created_at, updated_at)
+         VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8, ?9, '', ?10, ?11, ?11)",
+        params![new_id, title, status, priority, category, due_date, est, goal_id, project_id, completed_at, ts],
+    )?;
+    conn.execute("DELETE FROM task_subtasks WHERE id = ?1", params![id])?;
+    write_audit(&conn, "user", "subtask_promoted", "task", Some(&new_id), json!({ "title": title, "from_task_id": task_id }));
+    Ok(new_id)
 }
 
 #[tauri::command]

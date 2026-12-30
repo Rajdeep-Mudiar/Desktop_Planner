@@ -2,27 +2,22 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { listen } from '@tauri-apps/api/event';
 import {
   Sparkles,
   Send,
   Plus,
   Trash2,
   RefreshCw,
-  Database,
   Brain,
   History,
-  ShieldCheck,
-  Mic,
   Copy,
   Check,
   AlertTriangle,
-  WifiOff,
   KeyRound,
+  Settings,
 } from 'lucide-react';
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
-import type { OllamaStatus } from '@/types';
 import { PageHeader, StatusPill } from '@/components/ui/Clay';
 
 interface Conv {
@@ -38,14 +33,13 @@ interface Msg {
   role: 'user' | 'assistant' | 'system';
   content: string;
   model?: string | null;
-  sources?: Array<{ source_type: string; source_title: string; excerpt: string; score: number }>;
 }
 
 const MODES = [
   { id: 'assistant', label: 'Assistant', prompt: 'Summarize what matters most for me today.' },
   { id: 'planner', label: 'Daily Planner', prompt: 'Plan my day based on my open tasks, goals, and upcoming events.' },
   { id: 'goal_coach', label: 'Goal Coach', prompt: 'Analyze my current goals and suggest achievable milestones for this week.' },
-  { id: 'finance', label: 'Finance Analyst', prompt: 'Summarize my exact spending this month and spot where I can save.' },
+  { id: 'finance', label: 'Finance Analyst', prompt: 'Summarize my spending this month and spot where I can save.' },
   { id: 'journal', label: 'Journal Analyst', prompt: 'Summarize recurring themes from my permitted journal entries.' },
   { id: 'coder', label: 'Coding', prompt: 'Help me design a clean, efficient algorithm.' },
 ];
@@ -73,49 +67,24 @@ function claimsTaskCreatedWithoutTool(content: string, toolCount: number): boole
 }
 
 export default function AiAssistantPage() {
-  const { settings, setSetting, toast } = useAppStore();
+  const { toast } = useAppStore();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'chat' | 'memory' | 'tools' | 'voice'>('chat');
-  const [ollama, setOllama] = useState<OllamaStatus | null>(null);
+  const [tab, setTab] = useState<'chat' | 'memory' | 'tools'>('chat');
   const [activeKeyCount, setActiveKeyCount] = useState(0);
   const [checking, setChecking] = useState(false);
-  const providerMode = settings.ai_provider_mode || 'ollama';
-  const [selectedModel, setSelectedModel] = useState(settings.ai_primary_model || 'qwen3:latest');
   const [mode, setMode] = useState('assistant');
-  const [useRag, setUseRag] = useState(false);
   const [convs, setConvs] = useState<Conv[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
-  const [streaming, setStreaming] = useState(false);
-  const [streamingText, setStreamingText] = useState('');
+  const [sending, setSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [ragIndexing, setRagIndexing] = useState(false);
-  const [ragMeta, setRagMeta] = useState<Array<{ model_name: string; dimensions: number; chunk_count: number; last_indexed_at: string }>>([]);
   const [memories, setMemories] = useState<Array<{ id: string; key: string; content: string; category: string; enabled: boolean }>>([]);
   const [memKey, setMemKey] = useState('');
   const [memContent, setMemContent] = useState('');
   const [toolHistory, setToolHistory] = useState<Array<{ id: string; tool_name: string; arguments_json: string; approved: boolean; result_summary: string; created_at: string }>>([]);
   const [resolvedTools, setResolvedTools] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  const checkStatus = useCallback(async () => {
-    if (!isTauri()) return;
-    setChecking(true);
-    try {
-      const st = await api<OllamaStatus>('get_ollama_status');
-      setOllama(st);
-      const chatModels = st.models.filter((m) => !m.is_embedding);
-      if (chatModels.length > 0 && !chatModels.some((m) => m.name === selectedModel)) {
-        const preferred = chatModels.find((m) => m.name === settings.ai_primary_model) || chatModels[0];
-        setSelectedModel(preferred.name);
-      }
-    } catch (err) {
-      setOllama({ available: false, url: settings.ollama_url || 'http://127.0.0.1:11434', models: [], excluded_cloud_models: [], error: String(err) });
-    } finally {
-      setChecking(false);
-    }
-  }, [selectedModel, settings.ai_primary_model, settings.ollama_url]);
 
   const loadConvs = useCallback(async () => {
     if (!isTauri()) return;
@@ -125,73 +94,55 @@ export default function AiAssistantPage() {
 
   const loadSideData = useCallback(async () => {
     if (!isTauri()) return;
-    const [rm, mem, th, keys] = await Promise.all([
-      api<typeof ragMeta>('get_rag_status').catch(() => []),
-      api<typeof memories>('list_ai_memory').catch(() => []),
-      api<typeof toolHistory>('list_ai_tool_history').catch(() => []),
-      api<Array<{ is_active: boolean }>>('list_api_keys').catch(() => []),
-    ]);
-    setRagMeta(rm);
-    setMemories(mem);
-    setToolHistory(th);
-    setActiveKeyCount(keys.filter((k) => k.is_active).length);
+    setChecking(true);
+    try {
+      const [mem, th, keys] = await Promise.all([
+        api<typeof memories>('list_ai_memory').catch(() => []),
+        api<typeof toolHistory>('list_ai_tool_history').catch(() => []),
+        api<Array<{ is_active: boolean }>>('list_api_keys').catch(() => []),
+      ]);
+      setMemories(mem);
+      setToolHistory(th);
+      setActiveKeyCount(keys.filter((k) => k.is_active).length);
+    } finally {
+      setChecking(false);
+    }
   }, []);
 
   useEffect(() => {
-    void checkStatus();
     void loadConvs();
     void loadSideData();
-  }, [checkStatus, loadConvs, loadSideData]);
+  }, [loadConvs, loadSideData]);
 
   useEffect(() => {
     if (!activeConvId || !isTauri()) {
       setMessages([]);
       return;
     }
-    api<Array<{ id: string; role: 'user' | 'assistant' | 'system'; content: string; model?: string; sources_json?: string }>>('list_ai_messages', { conversationId: activeConvId })
+    api<Array<{ id: string; role: 'user' | 'assistant' | 'system'; content: string; model?: string }>>('list_ai_messages', { conversationId: activeConvId })
       .then((list) =>
-        setMessages(
-          list.map((m) => {
-            let sources;
-            try { sources = m.sources_json ? JSON.parse(m.sources_json) : undefined; } catch { sources = undefined; }
-            return { id: m.id, role: m.role, content: m.content, model: m.model, sources };
-          }),
-        ),
+        setMessages(list.map((m) => ({ id: m.id, role: m.role, content: m.content, model: m.model }))),
       )
       .catch(() => {});
   }, [activeConvId]);
 
   useEffect(() => {
-    if (!isTauri()) return;
-    let unlisten: (() => void) | undefined;
-    listen<{ request_id: string; conversation_id: string; token: string; done: boolean; error?: string }>('ai-stream-chunk', (ev) => {
-      if (ev.payload.token) setStreamingText((prev) => prev + ev.payload.token);
-    }).then((fn) => { unlisten = fn; });
-    return () => { if (unlisten) unlisten(); };
-  }, []);
-
-  useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, streamingText]);
+  }, [messages, sending]);
 
   const handleSend = async (customPrompt?: string) => {
     const text = (customPrompt ?? input).trim();
-    if (!text || streaming) return;
-    if (providerMode === 'ollama' && !ollama?.available) {
-      toast('Ollama is offline. Start Ollama locally or switch to API Key Rotation.', 'error');
-      return;
-    }
-    if (providerMode === 'cloud_rotation' && activeKeyCount === 0) {
-      toast('No active API keys configured. Add keys in Settings → AI & RAG.', 'error');
+    if (!text || sending) return;
+    if (activeKeyCount === 0) {
+      toast('Add an API key in Settings → AI Keys to start chatting.', 'error');
       return;
     }
 
     setInput('');
-    setStreaming(true);
-    setStreamingText('');
+    setSending(true);
     try {
       let convId = activeConvId;
-      const modelLabel = providerMode === 'cloud_rotation' ? 'key-rotation' : selectedModel;
+      const modelLabel = 'key-rotation';
       if (!convId) {
         convId = await api<string>('create_ai_conversation', { title: text.slice(0, 40), model: modelLabel, systemRole: mode });
         setActiveConvId(convId);
@@ -199,25 +150,23 @@ export default function AiAssistantPage() {
       const tmpId = `tmp-${Date.now()}`;
       setMessages((prev) => [...prev, { id: tmpId, role: 'user', content: text }]);
       try {
-        const res = await api<{ id: string; content: string; model?: string; rotated_from?: string[]; sources: Msg['sources'] }>('send_ai_message', {
+        const res = await api<{ id: string; content: string; model?: string; rotated_from?: string[] }>('send_ai_message', {
           conversationId: convId,
           model: modelLabel,
           userMessage: text,
           mode,
-          useRag,
+          useRag: false,
           requestId: `${Date.now()}`,
           temperature: 0.6,
-          providerMode,
+          providerMode: 'cloud_rotation',
         });
         if (res.rotated_from && res.rotated_from.length > 0) {
           toast(`Rotated past ${res.rotated_from.length} key(s) automatically!`, 'info');
         }
-        setMessages((prev) => [...prev, { id: res.id, role: 'assistant', content: res.content, model: res.model || modelLabel, sources: res.sources }]);
-        setStreamingText('');
+        setMessages((prev) => [...prev, { id: res.id, role: 'assistant', content: res.content, model: res.model || modelLabel }]);
         await loadConvs();
         await loadSideData();
       } catch (innerErr) {
-        // Remove optimistic user message so failed attempts don't duplicate in chat
         setMessages((prev) => prev.filter((m) => m.id !== tmpId));
         setInput(text);
         throw innerErr;
@@ -225,7 +174,7 @@ export default function AiAssistantPage() {
     } catch (err) {
       toast(String(err), 'error');
     } finally {
-      setStreaming(false);
+      setSending(false);
     }
   };
 
@@ -246,40 +195,27 @@ export default function AiAssistantPage() {
     }
   };
 
-  const chatModels = ollama?.models.filter((m) => !m.is_embedding) ?? [];
-
   return (
     <div className="space-y-4 max-w-[1440px] mx-auto">
       <PageHeader
         title="LIFE OS AI"
-        subtitle={providerMode === 'cloud_rotation' ? 'Connected via your saved API keys' : 'Local Ollama assistant · switch to API keys anytime'}
+        subtitle="Powered by your saved API keys with automatic rotation"
         actions={
           <>
-            <div className="flex bg-canvas-alt p-1 rounded-full">
-              <button
-                onClick={() => void setSetting('ai_provider_mode', 'ollama')}
-                className={`px-3 py-1 rounded-full text-[11.5px] font-extrabold ${providerMode === 'ollama' ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted'}`}
-              >
-                Local Ollama
-              </button>
-              <button
-                onClick={() => void setSetting('ai_provider_mode', 'cloud_rotation')}
-                className={`px-3 py-1 rounded-full text-[11.5px] font-extrabold inline-flex items-center gap-1 ${providerMode === 'cloud_rotation' ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted'}`}
-              >
-                <KeyRound size={12} /> API Keys ({activeKeyCount})
-              </button>
-            </div>
-            {providerMode === 'ollama' ? (
-              <StatusPill color={ollama?.available ? 'mint' : 'peach'}>
-                {ollama?.available ? <ShieldCheck size={12} /> : <WifiOff size={12} />}
-                {ollama?.available ? `Ollama Online (${chatModels.length} local)` : 'Ollama Offline'}
-              </StatusPill>
-            ) : (
-              <StatusPill color={activeKeyCount > 0 ? 'mint' : 'peach'}>
-                <KeyRound size={12} /> {activeKeyCount} active key{activeKeyCount === 1 ? '' : 's'}
-              </StatusPill>
-            )}
-            <button onClick={() => { void checkStatus(); void loadSideData(); }} disabled={checking} className="clay-btn-secondary px-3 py-1.5 text-[12px] font-bold inline-flex items-center gap-1">
+            <StatusPill color={activeKeyCount > 0 ? 'mint' : 'peach'}>
+              <KeyRound size={12} /> {activeKeyCount} active key{activeKeyCount === 1 ? '' : 's'}
+            </StatusPill>
+            <button
+              onClick={() => navigate('/settings?tab=ai')}
+              className="clay-btn-secondary px-3 py-1.5 text-[12px] font-bold inline-flex items-center gap-1"
+            >
+              <Settings size={13} /> Manage Keys
+            </button>
+            <button
+              onClick={() => void loadSideData()}
+              disabled={checking}
+              className="clay-btn-secondary px-3 py-1.5 text-[12px] font-bold inline-flex items-center gap-1"
+            >
               <RefreshCw size={13} className={checking ? 'animate-spin' : ''} /> Refresh
             </button>
           </>
@@ -292,7 +228,6 @@ export default function AiAssistantPage() {
           { id: 'chat', label: 'Chat', icon: Sparkles },
           { id: 'memory', label: 'AI Memory', icon: Brain },
           { id: 'tools', label: 'Tool Audit Log', icon: History },
-          { id: 'voice', label: 'Local Voice', icon: Mic },
         ].map((t) => (
           <button
             key={t.id}
@@ -337,96 +272,68 @@ export default function AiAssistantPage() {
                 ))
               )}
             </div>
-
-            {/* RAG Indexer Card */}
-            <div className="p-3 rounded-[14px] bg-sky-tint/70 space-y-2">
-              <div className="flex items-center justify-between text-[12px] font-extrabold text-sky-dark">
-                <span className="inline-flex items-center gap-1"><Database size={13} /> Local RAG Index</span>
-                <span>{ragMeta[0]?.chunk_count ?? 0} chunks</span>
-              </div>
-              <button
-                disabled={ragIndexing || !ollama?.available}
-                onClick={async () => {
-                  setRagIndexing(true);
-                  try {
-                    const res = await api<{ chunks: number; model: string }>('index_knowledge_rag');
-                    toast(`Indexed ${res.chunks} chunks with ${res.model}`);
-                    await loadSideData();
-                  } catch (err) {
-                    toast(String(err), 'error');
-                  } finally {
-                    setRagIndexing(false);
-                  }
-                }}
-                className="clay-btn-secondary w-full py-1.5 text-[11.5px] font-bold"
-              >
-                {ragIndexing ? 'Indexing notes...' : 'Re-index Local Knowledge'}
-              </button>
-            </div>
           </div>
 
           {/* Chat Pane */}
           <div className="clay-card p-4 lg:col-span-9 flex flex-col max-h-[620px]">
-            {/* Model & Role Bar */}
+            {/* Role Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[rgba(60,48,92,0.08)]">
               <div className="flex flex-wrap items-center gap-1.5">
                 {MODES.map((m) => (
                   <button
                     key={m.id}
-                    onClick={() => {
-                      setMode(m.id);
-                      if (m.id === 'coder' && chatModels.some((x) => x.name.includes('coder'))) {
-                        setSelectedModel(chatModels.find((x) => x.name.includes('coder'))!.name);
-                      }
-                    }}
+                    onClick={() => setMode(m.id)}
                     className={`px-3 py-1 rounded-full text-[11.5px] font-bold ${mode === m.id ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-muted hover:text-ink'}`}
                   >
                     {m.label}
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-ink-secondary cursor-pointer">
-                  <input type="checkbox" checked={useRag} onChange={(e) => setUseRag(e.target.checked)} className="accent-[#6B52D6]" />
-                  Use RAG
-                </label>
-                {providerMode === 'ollama' ? (
-                  <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} className="clay-input px-3 py-1.5 text-[12px] font-bold">
-                    {chatModels.length === 0 ? <option value={selectedModel}>{selectedModel}</option> : chatModels.map((m) => (
-                      <option key={m.name} value={m.name}>{m.name} ({m.role})</option>
-                    ))}
-                  </select>
-                ) : (
-                  <StatusPill color="lavender">
-                    <KeyRound size={12} /> Rotation Queue ({activeKeyCount} active)
-                  </StatusPill>
-                )}
-              </div>
+              <StatusPill color="lavender">
+                <KeyRound size={12} /> Key Rotation ({activeKeyCount} active)
+              </StatusPill>
             </div>
 
-            {providerMode === 'ollama' && ollama && !ollama.available && (
-              <div className="my-3 p-3 rounded-[14px] bg-peach-tint text-peach-dark text-[12.5px] font-bold flex items-center gap-2">
-                <AlertTriangle size={16} className="shrink-0" />
-                <span>{ollama.error || 'Ollama is unavailable on 127.0.0.1:11434.'} All other LIFE OS modules continue working normally offline.</span>
+            {activeKeyCount === 0 && (
+              <div className="my-3 p-3.5 rounded-[14px] bg-peach-tint text-peach-dark text-[12.5px] font-bold flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2">
+                  <AlertTriangle size={16} className="shrink-0" />
+                  <span>Add a Gemini, OpenRouter, Groq, or OpenAI API key to start chatting.</span>
+                </span>
+                <button
+                  onClick={() => navigate('/settings?tab=ai')}
+                  className="clay-btn-primary px-3 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1"
+                >
+                  <KeyRound size={12} /> Add API Key
+                </button>
               </div>
             )}
 
             {/* Messages */}
             <div ref={scrollRef} className="flex-1 overflow-y-auto py-4 space-y-3 min-h-[280px]">
-              {messages.length === 0 && !streaming && (
+              {messages.length === 0 && !sending && (
                 <div className="h-full flex flex-col items-center justify-center text-center px-6 py-8">
                   <img src="/assets/happy-cloud.jpg" alt="LIFE OS AI" className="w-20 h-20 rounded-[22px] mb-3 shadow-md object-cover" />
-                  <h3 className="text-[17px] font-extrabold text-ink">Ask your local LIFE OS AI</h3>
+                  <h3 className="text-[17px] font-extrabold text-ink">Ask LIFE OS AI</h3>
                   <p className="text-[13px] text-ink-muted max-w-md mt-1 mb-4">
-                    Powered solely by your installed Ollama models on localhost. Cloud models{ollama?.excluded_cloud_models?.length ? ` (${ollama.excluded_cloud_models.join(', ')})` : ''} are automatically excluded.
+                    Connect your own Gemini, OpenRouter, Groq, or OpenAI API keys. Multiple keys rotate automatically when one hits a limit.
                   </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {MODES.slice(0, 4).map((m) => (
-                      <button key={m.id} onClick={() => { setMode(m.id); void handleSend(m.prompt); }} className="clay-btn-secondary px-3.5 py-2 text-[12px] font-bold">
-                        {m.prompt}
-                      </button>
-                    ))}
-                  </div>
+                  {activeKeyCount > 0 ? (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {MODES.slice(0, 4).map((m) => (
+                        <button key={m.id} onClick={() => { setMode(m.id); void handleSend(m.prompt); }} className="clay-btn-secondary px-3.5 py-2 text-[12px] font-bold">
+                          {m.prompt}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => navigate('/settings?tab=ai')}
+                      className="clay-btn-primary px-5 py-2.5 text-[13px] font-bold inline-flex items-center gap-1.5"
+                    >
+                      <KeyRound size={14} /> Set Up API Keys
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -445,18 +352,11 @@ export default function AiAssistantPage() {
                       ) : (
                         <>
                           <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
-                          {m.sources && m.sources.length > 0 && (
-                            <div className="mt-2.5 pt-2 border-t border-[rgba(60,48,92,0.1)] flex flex-wrap gap-1.5">
-                              {m.sources.map((s, idx) => (
-                                <StatusPill key={idx} color="sky">{s.source_title} ({Math.round(s.score * 100)}%)</StatusPill>
-                              ))}
-                            </div>
-                          )}
                           {falseClaim && (
                             <div className="mt-3 p-3 rounded-[12px] bg-butter-tint text-butter-dark text-[12px] font-bold flex items-start gap-2">
                               <AlertTriangle size={15} className="shrink-0 mt-0.5" />
                               <div>
-                                Nothing was actually saved to your database because this model did not emit a structured <code>lifeos_tool</code> action. Switch to a stronger model (e.g., <code>openai/gpt-oss-20b</code>, <code>llama-3.3</code>, <code>qwen</code>, or <code>gemini-2.5-flash</code>) in Settings → AI &amp; RAG, or add tasks directly via <strong>+ Quick Add</strong>.
+                                Nothing was actually saved yet because the model did not return a task action. Try a stronger model (e.g., <code>gemini-2.5-flash</code> or <code>llama-3.3</code>) in Settings → AI Keys, or add tasks directly via <strong>+ Quick Add</strong>.
                               </div>
                             </div>
                           )}
@@ -488,7 +388,7 @@ export default function AiAssistantPage() {
                             );
                           })}
                           <div className="mt-2 flex items-center justify-between text-[10.5px] text-ink-muted">
-                            <span>{m.model || selectedModel}</span>
+                            <span>{m.model || 'API Key AI'}</span>
                             <button
                               onClick={() => {
                                 void navigator.clipboard.writeText(m.content);
@@ -507,10 +407,10 @@ export default function AiAssistantPage() {
                 );
               })}
 
-              {streaming && (
+              {sending && (
                 <div className="flex justify-start">
                   <div className="max-w-[85%] rounded-[18px] px-4 py-3 bg-canvas-alt/80 text-ink lifeos-prose text-[13.5px]">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingText || 'Thinking locally...'}</ReactMarkdown>
+                    Thinking…
                   </div>
                 </div>
               )}
@@ -538,15 +438,11 @@ export default function AiAssistantPage() {
                     void handleSend();
                   }
                 }}
-                placeholder={
-                  providerMode === 'cloud_rotation'
-                    ? `Ask via API Key Rotation (${activeKeyCount} active) · Shift+Enter for new line`
-                    : `Ask ${selectedModel} (localhost) · Shift+Enter for new line`
-                }
+                placeholder={`Ask LIFE OS AI (${activeKeyCount} active key${activeKeyCount === 1 ? '' : 's'}) · Shift+Enter for new line`}
                 className="clay-input flex-1 px-4 py-2.5 text-[14px] resize-none leading-relaxed max-h-40 overflow-y-auto"
               />
-              <button type="submit" disabled={streaming || !input.trim()} className="clay-btn-primary px-5 py-2.5 inline-flex items-center gap-1.5 text-[13.5px] font-bold shrink-0">
-                <Send size={15} /> {streaming ? 'Generating...' : 'Send'}
+              <button type="submit" disabled={sending || !input.trim()} className="clay-btn-primary px-5 py-2.5 inline-flex items-center gap-1.5 text-[13.5px] font-bold shrink-0">
+                <Send size={15} /> {sending ? 'Sending...' : 'Send'}
               </button>
             </form>
           </div>
@@ -555,8 +451,8 @@ export default function AiAssistantPage() {
 
       {tab === 'memory' && (
         <div className="clay-card p-5 space-y-4">
-          <h2 className="text-[16px] font-extrabold text-ink">Local AI Memory</h2>
-          <p className="text-[13px] text-ink-muted">Explicit preferences you want your local assistant to remember. Fully inspectable and deletable.</p>
+          <h2 className="text-[16px] font-extrabold text-ink">AI Memory</h2>
+          <p className="text-[13px] text-ink-muted">Preferences you want LIFE OS AI to remember. Fully inspectable and deletable.</p>
           <form
             className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
             onSubmit={async (e) => {
@@ -589,7 +485,7 @@ export default function AiAssistantPage() {
       {tab === 'tools' && (
         <div className="clay-card p-5 space-y-3">
           <h2 className="text-[16px] font-extrabold text-ink">AI Tool Call Audit Log</h2>
-          <p className="text-[12.5px] text-ink-muted">Every approved, declined, or rejected tool invocation is recorded locally.</p>
+          <p className="text-[12.5px] text-ink-muted">Every approved, declined, or rejected action is recorded on your device.</p>
           {toolHistory.length === 0 ? (
             <p className="text-[13px] text-ink-muted py-6 text-center">No AI tool invocations yet.</p>
           ) : (
@@ -604,22 +500,6 @@ export default function AiAssistantPage() {
               </div>
             ))
           )}
-        </div>
-      )}
-
-      {tab === 'voice' && (
-        <div className="clay-card p-6 space-y-3 max-w-2xl">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-[16px] bg-lavender-tint text-lavender-dark flex items-center justify-center"><Mic size={22} /></div>
-            <div>
-              <h2 className="text-[17px] font-extrabold text-ink">Local Voice Assistant (Optional)</h2>
-              <p className="text-[12.5px] text-ink-muted">whisper.cpp (STT) + Piper (TTS) + Ollama</p>
-            </div>
-          </div>
-          <p className="text-[13.5px] text-ink-secondary leading-relaxed">
-            LIFE OS never uses cloud speech recognition. To enable fully offline push-to-talk voice commands, install <code>whisper.cpp</code> and <code>piper</code> binaries locally on your machine and configure their paths in future releases. Until then, all AI chat, planning, RAG, and productivity modules work completely without voice models.
-          </p>
-          <StatusPill color="butter">Optional local setup required (whisper.cpp / Piper not detected)</StatusPill>
         </div>
       )}
     </div>

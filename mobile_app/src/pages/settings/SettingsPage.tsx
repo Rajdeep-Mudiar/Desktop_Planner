@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   ShieldCheck,
   Database,
@@ -50,7 +51,15 @@ const PROVIDER_PRESETS = [
 
 export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 'general' | 'appearance' | 'data' | 'backups' | 'ai' | 'privacy' }) {
   const { settings, setSetting, loadSettings, toast } = useAppStore();
+  const location = useLocation();
   const [tab, setTab] = useState(initialTab);
+
+  useEffect(() => {
+    const paramTab = new URLSearchParams(location.search).get('tab');
+    if (paramTab && ['general', 'appearance', 'data', 'backups', 'ai', 'privacy'].includes(paramTab)) {
+      setTab(paramTab as typeof tab);
+    }
+  }, [location.search]);
   const [storage, setStorage] = useState<{ data_root: string; db_path: string; db_size_bytes: number; backup_count: number; attachments_size_bytes: number; dpapi_active: boolean; app_lock_enabled: boolean; version: string } | null>(null);
   const [privacy, setPrivacy] = useState<Record<string, unknown> | null>(null);
   const [backups, setBackups] = useState<Array<{ id: string; file_path: string; size_bytes: number; encrypted: boolean; checksum_sha256: string; notes: string; created_at: string }>>([]);
@@ -112,7 +121,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
           { id: 'appearance', label: 'Appearance', icon: Palette },
           { id: 'data', label: 'Data Manager', icon: Database },
           { id: 'backups', label: 'Backups', icon: Archive },
-          { id: 'ai', label: 'AI & RAG', icon: Sparkles },
+          { id: 'ai', label: 'AI Keys', icon: Sparkles },
           { id: 'privacy', label: 'Privacy & Lock', icon: ShieldCheck },
         ].map((t) => (
           <button
@@ -414,36 +423,12 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
 
       {tab === 'ai' && (
         <div className="space-y-4">
-          {/* Provider Mode Switcher */}
-          <div className="clay-card p-6 space-y-4 max-w-3xl">
-            <h2 className="text-[17px] font-extrabold text-ink">AI Provider Mode</h2>
-            <p className="text-[12.5px] text-ink-muted">
-              Local Ollama is always the default. You can optionally switch to your own encrypted API keys with automatic rotation when a key hits rate limits or runs out of quota.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                onClick={() => void setSetting('ai_provider_mode', 'ollama')}
-                className={`p-4 rounded-[16px] text-left transition-all ${(settings.ai_provider_mode || 'ollama') === 'ollama' ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/50' : 'bg-canvas-alt/65 hover:bg-canvas-alt'}`}
-              >
-                <div className="text-[14px] font-extrabold text-ink">Local Ollama (Default)</div>
-                <div className="text-[12px] text-ink-secondary mt-0.5">100% offline on loopback 127.0.0.1:11434</div>
-              </button>
-              <button
-                onClick={() => void setSetting('ai_provider_mode', 'cloud_rotation')}
-                className={`p-4 rounded-[16px] text-left transition-all ${settings.ai_provider_mode === 'cloud_rotation' ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/50' : 'bg-canvas-alt/65 hover:bg-canvas-alt'}`}
-              >
-                <div className="text-[14px] font-extrabold text-ink inline-flex items-center gap-1.5"><KeyRound size={15} className="text-[#6B52D6]" /> API Key Rotation</div>
-                <div className="text-[12px] text-ink-secondary mt-0.5">Gemini, OpenRouter, Groq &amp; custom keys ({apiKeys.filter((k) => k.is_active).length} active)</div>
-              </button>
-            </div>
-          </div>
-
           {/* API Key Manager & Rotation Queue */}
           <div className="clay-card p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-[17px] font-extrabold text-ink inline-flex items-center gap-2"><KeyRound size={18} className="text-[#6B52D6]" /> API Keys &amp; Automatic Rotation</h2>
-                <p className="text-[12.5px] text-ink-muted">Keys are encrypted locally using Windows DPAPI + AES-256-GCM. If a key returns 429/quota/auth error, LIFE OS automatically rotates to the next active key below.</p>
+                <p className="text-[12.5px] text-ink-muted">Keys are stored securely on your device. If a key hits a rate limit or runs out of quota, LIFE OS automatically rotates to the next active key below.</p>
               </div>
               {apiKeys.length > 0 && (
                 <button
@@ -736,37 +721,21 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
             )}
           </div>
 
-          {/* Ollama & Data Permissions */}
+          {/* AI Data Permissions */}
           <div className="clay-card p-6 space-y-4 max-w-3xl">
-            <h2 className="text-[17px] font-extrabold text-ink">Local Ollama &amp; Permissions</h2>
-            <div>
-              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Ollama Base URL (Loopback Only)</label>
-              <input
-                value={settings.ollama_url || 'http://127.0.0.1:11434'}
-                onChange={(e) => void setSetting('ollama_url', e.target.value)}
-                className="clay-input w-full px-3.5 py-2 text-[13.5px] font-mono"
-              />
-            </div>
+            <h2 className="text-[17px] font-extrabold text-ink">AI Data Permissions</h2>
+            <p className="text-[12.5px] text-ink-muted">Choose what LIFE OS AI is allowed to include as helpful context when you chat.</p>
             {[
-              { key: 'ai_access_notes', label: 'Allow AI to index & search non-excluded Notes' },
-              { key: 'ai_access_finance', label: 'Allow AI Finance Analyst (exact integer summaries)' },
+              { key: 'ai_access_notes', label: 'Allow AI to reference non-excluded Notes' },
+              { key: 'ai_access_finance', label: 'Allow AI Finance Analyst summaries' },
               { key: 'ai_access_journal', label: 'Allow AI to read journal entries marked AI-Allowed' },
-              { key: 'ai_memory_enabled', label: 'Enable local AI memory preferences' },
+              { key: 'ai_memory_enabled', label: 'Enable saved AI memory preferences' },
             ].map((opt) => (
               <label key={opt.key} className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
                 <span className="text-[13px] font-bold text-ink">{opt.label}</span>
                 <input type="checkbox" checked={settings[opt.key] === 'true'} onChange={(e) => void setSetting(opt.key, String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
               </label>
             ))}
-            <button
-              onClick={async () => {
-                await api('clear_rag_index');
-                toast('Local vector index cleared');
-              }}
-              className="clay-btn-secondary px-4 py-2 text-[12.5px] font-bold text-[#A32D27]"
-            >
-              Clear Vector RAG Index
-            </button>
           </div>
         </div>
       )}

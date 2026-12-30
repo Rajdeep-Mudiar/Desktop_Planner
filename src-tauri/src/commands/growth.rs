@@ -1205,6 +1205,10 @@ pub fn get_gamification_status(state: State<AppState>) -> AppResult<Value> {
                         conn.query_row("SELECT title FROM tasks WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
                         "Productivity",
                     ),
+                    "subtask_done" => (
+                        conn.query_row("SELECT title FROM task_subtasks WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
+                        "Productivity",
+                    ),
                     "note_created" => (
                         conn.query_row("SELECT title FROM notes WHERE id = ?1", params![sid], |r| r.get(0)).ok(),
                         "Knowledge",

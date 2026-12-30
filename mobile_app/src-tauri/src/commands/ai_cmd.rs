@@ -6,9 +6,9 @@ use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
 use crate::ai::{
-    call_single_provider, check_ollama_status, chunk_text, cosine_similarity, decode_vec,
+    call_single_provider, check_ollama_status, chunk_text,
     default_base_url, default_model_for_provider, encode_vec, fetch_provider_models,
-    generate_embedding, hash_content, mask_api_key, stream_chat, ChatMessage, DecryptedApiKey,
+    generate_embedding, hash_content, mask_api_key, ChatMessage, DecryptedApiKey,
     OllamaStatus, StreamChunkPayload,
 };
 use crate::database::{get_setting, now_iso, today_iso, write_audit, AppState};
@@ -228,12 +228,11 @@ pub async fn send_ai_message(
     temperature: Option<f32>,
     provider_mode: Option<String>,
 ) -> AppResult<Value> {
-    let (url, embed_model, context_str, mut history, chosen_provider_mode, prev_count) = {
+    let (context_str, mut history, prev_count) = {
         let key = *state.master_key.lock().map_err(|_| AppError::Lock("key lock".into()))?;
         let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
-        let url = get_setting(&conn, "ollama_url", "http://127.0.0.1:11434");
-        let embed_model = get_setting(&conn, "ai_embed_model", "nomic-embed-text:latest");
-        let pmode = provider_mode.unwrap_or_else(|| get_setting(&conn, "ai_provider_mode", "ollama"));
+        // Mobile app uses saved API keys exclusively (no localhost Ollama).
+        let _ = provider_mode;
         let ctx = build_context_snapshot(&conn, &mode, &key);
 
         let count: i64 = conn
@@ -248,53 +247,14 @@ pub async fn send_ai_message(
             .into_iter()
             .rev()
             .collect();
-        (url, embed_model, ctx, hist, pmode, count)
+        (ctx, hist, count)
     };
     history.push(ChatMessage { role: "user".into(), content: user_message.clone() });
 
-    // Optional RAG retrieval
-    let mut rag_sources: Vec<Value> = Vec::new();
-    let mut rag_block = String::new();
-    if use_rag {
-        if let Ok(q_vec) = generate_embedding(&url, &embed_model, &user_message).await {
-            let dims = q_vec.len() as i64;
-            let scored = {
-                let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
-                let mut stmt = conn.prepare(
-                    "SELECT source_type, source_id, source_title, content, embedding_blob FROM document_chunks WHERE embedding_model = ?1 AND dimensions = ?2",
-                )?;
-                let mut items: Vec<(f32, Value)> = stmt
-                    .query_map(params![embed_model, dims], |r| {
-                        let blob: Vec<u8> = r.get(4)?;
-                        let v = decode_vec(&blob);
-                        let score = cosine_similarity(&q_vec, &v);
-                        Ok((
-                            score,
-                            json!({
-                                "source_type": r.get::<_, String>(0)?,
-                                "source_id": r.get::<_, String>(1)?,
-                                "source_title": r.get::<_, String>(2)?,
-                                "excerpt": r.get::<_, String>(3)?.chars().take(320).collect::<String>(),
-                                "score": (score * 100.0).round() / 100.0,
-                            }),
-                        ))
-                    })?
-                    .filter_map(|x| x.ok())
-                    .filter(|(s, _)| *s > 0.25)
-                    .collect();
-                items.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-                items.truncate(4);
-                items
-            };
-            if !scored.is_empty() {
-                rag_block.push_str("\nRelevant Local Knowledge Sources:\n");
-                for (_, src) in scored {
-                    rag_block.push_str(&format!("- [{}] {}: {}\n", src["source_type"].as_str().unwrap_or("doc"), src["source_title"].as_str().unwrap_or("Untitled"), src["excerpt"].as_str().unwrap_or("")));
-                    rag_sources.push(src);
-                }
-            }
-        }
-    }
+    // Local Ollama RAG is disabled on mobile (API key AI only)
+    let _ = use_rag;
+    let rag_sources: Vec<Value> = Vec::new();
+    let rag_block = String::new();
 
     let role_prompt = match mode.as_str() {
         "planner" => "You are LIFE OS AI, a calm local personal daily planner. Use the real open tasks, goals, and upcoming events below to propose a realistic time-blocked schedule. Never fabricate tasks or claim you already saved changes — remind the user to approve actions.",
@@ -302,7 +262,7 @@ pub async fn send_ai_message(
         "journal" => "You are LIFE OS AI, a thoughtful reflection analyst. Only analyze permitted journal entries supplied below; respect privacy and avoid medical diagnoses.",
         "finance" => "You are LIFE OS AI, a careful local personal finance analyst. All numerical totals in the context below come from exact integer SQLite calculations. Never invent transactions.",
         "coder" => "You are LIFE OS AI running in programming assistant mode. Provide clean, well-explained code and practical debugging guidance.",
-        _ => "You are LIFE OS AI, a strictly local, privacy-focused personal assistant inside the LIFE OS desktop application.",
+        _ => "You are LIFE OS AI, a calm, privacy-focused personal assistant inside the LIFE OS mobile application.",
     };
 
     let system_prompt = format!(
@@ -312,7 +272,7 @@ pub async fn send_ai_message(
     let mut messages = vec![ChatMessage { role: "system".into(), content: system_prompt }];
     messages.extend(history);
 
-    let (assistant_text, used_model_label, rotated_keys) = if chosen_provider_mode == "cloud_rotation" {
+    let (assistant_text, used_model_label, rotated_keys) = {
         let keys = {
             let master = *state.master_key.lock().map_err(|_| AppError::Lock("key lock".into()))?;
             let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
@@ -421,18 +381,6 @@ pub async fn send_ai_message(
             format!("{} · {} ({})", winner.provider, winner.model_name, winner.label),
             rotated_from,
         )
-    } else {
-        let reply = stream_chat(
-            &app,
-            &url,
-            &model,
-            messages,
-            &request_id,
-            &conversation_id,
-            temperature.unwrap_or(0.6),
-        )
-        .await?;
-        (reply, model.clone(), vec![])
     };
 
     let sources_json = if rag_sources.is_empty() {

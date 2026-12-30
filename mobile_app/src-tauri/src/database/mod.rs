@@ -14,6 +14,7 @@ const MIGRATION_002: &str = include_str!("../../migrations/002_api_keys.sql");
 const MIGRATION_003: &str = include_str!("../../migrations/003_health_metrics.sql");
 const MIGRATION_004: &str = include_str!("../../migrations/004_academics_target.sql");
 const MIGRATION_005: &str = include_str!("../../migrations/005_focus_skill.sql");
+const MIGRATION_006: &str = include_str!("../../migrations/006_subtask_estimate.sql");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BootstrapConfig {
@@ -177,6 +178,18 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
             params![now_iso()],
         )?;
     }
+    let applied_v6: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 6",
+        [],
+        |r| r.get(0),
+    )?;
+    if applied_v6 == 0 {
+        let _ = conn.execute_batch(MIGRATION_006);
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (6, ?1)",
+            params![now_iso()],
+        )?;
+    }
     Ok(())
 }
 
@@ -203,7 +216,7 @@ pub fn seed_defaults(conn: &Connection) -> AppResult<()> {
         ("ai_vision_model", "minicpm-v:latest"),
         ("ai_fallback_model", "llama3.2:1b"),
         ("ai_embed_model", "nomic-embed-text:latest"),
-        ("ai_provider_mode", "ollama"),
+        ("ai_provider_mode", "cloud_rotation"),
         ("ai_access_journal", "false"),
         ("ai_access_finance", "true"),
         ("ai_access_notes", "true"),

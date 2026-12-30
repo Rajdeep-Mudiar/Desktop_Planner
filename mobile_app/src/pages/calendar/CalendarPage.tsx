@@ -18,6 +18,7 @@ import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PASTEL_STYLES, type CalendarEvent, type PastelColor, type Task } from '@/types';
 import { ColorPicker, ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+import { CategoryCombobox, saveTaskCategory } from '@/components/ui/CategoryCombobox';
 
 const DEFAULT_EVENT_FORM = (date: string) => ({
   title: '',
@@ -102,6 +103,11 @@ export default function CalendarPage() {
     window.addEventListener('lifeos-data-changed', h);
     return () => window.removeEventListener('lifeos-data-changed', h);
   }, [loadAll]);
+
+  const existingTaskCategories = useMemo(
+    () => tasks.map((t) => t.category).filter(Boolean),
+    [tasks],
+  );
 
   const monthGrid = useMemo(() => {
     const y = cursor.getFullYear();
@@ -199,11 +205,12 @@ export default function CalendarPage() {
   const handleSaveTask = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedEst = parseInt(taskForm.estimated_minutes, 10);
+    const savedCategory = saveTaskCategory(taskForm.category || 'Personal');
     const payload = {
       title: taskForm.title,
       description: taskForm.description,
       priority: taskForm.priority,
-      category: taskForm.category,
+      category: savedCategory,
       due_date: taskForm.due_date || null,
       due_time: taskForm.due_time || null,
       estimated_minutes: Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : null,
@@ -822,10 +829,10 @@ export default function CalendarPage() {
             <label className="block text-[12px] font-bold text-ink-secondary mb-1">Description</label>
             <textarea rows={2} value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} className="clay-input w-full px-3.5 py-2 text-[13px]" />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Status</label>
-              <select value={taskForm.status} onChange={(e) => setTaskForm({ ...taskForm, status: e.target.value as Task['status'] })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+              <select value={taskForm.status} onChange={(e) => setTaskForm({ ...taskForm, status: e.target.value as Task['status'] })} className="clay-input w-full h-[38px] px-2.5 text-[13px] rounded-2xl">
                 <option value="todo">To Do</option>
                 <option value="in_progress">In Progress</option>
                 <option value="done">Done</option>
@@ -833,16 +840,21 @@ export default function CalendarPage() {
             </div>
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Priority</label>
-              <select value={taskForm.priority} onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value as Task['priority'] })} className="clay-input w-full px-2.5 py-2 text-[13px]">
+              <select value={taskForm.priority} onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value as Task['priority'] })} className="clay-input w-full h-[38px] px-2.5 text-[13px] rounded-2xl">
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
                 <option value="urgent">Urgent</option>
               </select>
             </div>
-            <div>
-              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Category</label>
-              <input value={taskForm.category} onChange={(e) => setTaskForm({ ...taskForm, category: e.target.value })} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+            <div className="col-span-2 sm:col-span-1">
+              <label htmlFor="calendar-task-category-combobox" className="block text-[12px] font-bold text-ink-secondary mb-1">Category</label>
+              <CategoryCombobox
+                id="calendar-task-category-combobox"
+                value={taskForm.category}
+                onChange={(category) => setTaskForm({ ...taskForm, category })}
+                existingCategories={existingTaskCategories}
+              />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

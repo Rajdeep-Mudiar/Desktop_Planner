@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Bell,
   BellOff,
@@ -97,12 +98,14 @@ function playCompletionChime() {
 
 export default function FocusPage() {
   const { toast } = useAppStore();
+  const location = useLocation();
   const [mode, setMode] = useState<FocusModeId>('pomodoro');
   const [customMin, setCustomMin] = useState(25);
   const [customInput, setCustomInput] = useState('35');
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
   const [startedAt, setStartedAt] = useState<string | null>(null);
+  const [subtaskTitle, setSubtaskTitle] = useState<string | null>(null);
 
   const [autoStartBreaks, setAutoStartBreaks] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -144,6 +147,30 @@ export default function FocusPage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    const st = location.state as {
+      taskId?: string;
+      subtaskTitle?: string;
+      plannedMinutes?: number | null;
+    } | null;
+    if (!st) return;
+    if (st.taskId) setTaskId(st.taskId);
+    if (st.subtaskTitle) setSubtaskTitle(st.subtaskTitle);
+    if (st.plannedMinutes && st.plannedMinutes > 0) {
+      const clamped = Math.max(1, Math.min(180, Math.round(st.plannedMinutes)));
+      const preset = MODES.find((m) => m.minutes === clamped);
+      if (preset) {
+        setMode(preset.id);
+      } else {
+        setMode('custom');
+        setCustomInput(String(clamped));
+      }
+      setCustomMin(clamped);
+      setSecondsLeft(clamped * 60);
+      setRunning(false);
+    }
+  }, [location.state]);
 
   const today = todayPrefix();
   const todayStats = useMemo(() => {
@@ -208,7 +235,9 @@ export default function FocusPage() {
         if (status === 'completed') {
           triggerEndAlerts(mode, finalMin);
           toast(
-            skillId && !mode.includes('break')
+            subtaskTitle
+              ? `Focus saved (+${formatDuration(finalMin)}) for "${subtaskTitle}"!`
+              : skillId && !mode.includes('break')
               ? `Focus saved (+${formatDuration(finalMin)}) & logged to skill!`
               : `Focus session saved! (+${formatDuration(finalMin)})`,
           );
@@ -247,6 +276,7 @@ export default function FocusPage() {
       secondsLeft,
       skillId,
       startedAt,
+      subtaskTitle,
       taskId,
       toast,
       todayStats.count,
@@ -404,6 +434,22 @@ export default function FocusPage() {
               )}
             </div>
           </div>
+
+          {/* Linked Subtask Banner */}
+          {subtaskTitle && (
+            <div className="mb-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EFEAFD] text-[#4832A8] text-[12.5px] font-bold">
+              <Timer size={13} className="shrink-0" />
+              <span className="truncate max-w-[260px]">Focused on: {subtaskTitle}</span>
+              <button
+                type="button"
+                onClick={() => setSubtaskTitle(null)}
+                aria-label="Clear focused subtask"
+                className="w-4 h-4 rounded-full flex items-center justify-center hover:bg-white/70 text-[#4832A8]"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          )}
 
           {/* Dial */}
           <div
