@@ -119,6 +119,7 @@ pub fn run() {
             commands::productivity::delete_task,
             commands::productivity::add_task_subtask,
             commands::productivity::toggle_task_subtask,
+            commands::productivity::update_task_subtask,
             commands::productivity::delete_task_subtask,
             commands::productivity::list_events,
             commands::productivity::create_event,

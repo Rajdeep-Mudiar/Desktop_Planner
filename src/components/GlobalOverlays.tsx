@@ -109,6 +109,7 @@ export function QuickAddModal() {
   const [title, setTitle] = useState('');
   const [extra, setExtra] = useState('');
   const [dueDate, setDueDate] = useState(todayStr());
+  const [estimatedMinutes, setEstimatedMinutes] = useState('');
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -117,8 +118,16 @@ export function QuickAddModal() {
     setSaving(true);
     try {
       if (kind === 'task') {
+        const parsedEst = parseInt(estimatedMinutes, 10);
         await api('create_task', {
-          input: { title: title.trim(), priority: 'medium', category: 'Personal', due_date: dueDate, status: 'todo' },
+          input: {
+            title: title.trim(),
+            priority: 'medium',
+            category: 'Personal',
+            due_date: dueDate,
+            estimated_minutes: Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : null,
+            status: 'todo',
+          },
         });
         toast('Task captured!');
       } else if (kind === 'goal') {
@@ -147,6 +156,7 @@ export function QuickAddModal() {
       }
       setTitle('');
       setExtra('');
+      setEstimatedMinutes('');
       setQuickAddOpen(false);
       window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
     } catch (err) {
@@ -209,9 +219,25 @@ export function QuickAddModal() {
           </div>
         )}
         {kind !== 'note' && (
-          <div>
-            <label className="block text-[12px] font-bold text-ink-secondary mb-1">Date</label>
-            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="clay-input w-full px-3.5 py-2.5 text-[13.5px]" />
+          <div className={kind === 'task' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : ''}>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Date</label>
+              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="clay-input w-full px-3.5 py-2.5 text-[13.5px]" />
+            </div>
+            {kind === 'task' && (
+              <div>
+                <label className="block text-[12px] font-bold text-ink-secondary mb-1">Est. Time (min, optional)</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={estimatedMinutes}
+                  onChange={(e) => setEstimatedMinutes(e.target.value)}
+                  placeholder="e.g., 45"
+                  className="clay-input w-full px-3.5 py-2.5 text-[13.5px] tabular-nums"
+                />
+              </div>
+            )}
           </div>
         )}
         <div className="flex justify-end gap-2.5 pt-2">

@@ -689,6 +689,17 @@ pub fn toggle_task_subtask(state: State<AppState>, id: String, completed: bool) 
 }
 
 #[tauri::command]
+pub fn update_task_subtask(state: State<AppState>, id: String, title: String) -> AppResult<()> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::Validation("Subtask title is required".into()));
+    }
+    let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
+    conn.execute("UPDATE task_subtasks SET title = ?1 WHERE id = ?2", params![trimmed, id])?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn delete_task_subtask(state: State<AppState>, id: String) -> AppResult<()> {
     let conn = state.conn.lock().map_err(|_| AppError::Lock("DB lock".into()))?;
     conn.execute("DELETE FROM task_subtasks WHERE id = ?1", params![id])?;

@@ -6,10 +6,13 @@ import {
   Trash2,
   Edit3,
   Calendar as CalIcon,
+  Check,
   CheckCircle2,
   Circle,
   Clock,
+  Hourglass,
   MapPin,
+  X,
 } from 'lucide-react';
 import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
@@ -36,8 +39,19 @@ const DEFAULT_TASK_FORM = (date: string) => ({
   category: 'Personal',
   due_date: date,
   due_time: '',
+  estimated_minutes: '',
   status: 'todo' as Task['status'],
 });
+
+function formatEstimate(mins?: number | null): string | null {
+  if (!mins || mins <= 0) return null;
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${mins}m`;
+}
 
 export default function CalendarPage() {
   const { toast } = useAppStore();
@@ -64,6 +78,12 @@ export default function CalendarPage() {
 
   // Delete Confirmation
   const [deleteTarget, setDeleteTarget] = useState<{ kind: 'event' | 'task'; id: string; title: string } | null>(null);
+
+  // Inline Subtask CRUD inside Day Details Modal
+  const [newSubtaskText, setNewSubtaskText] = useState<Record<string, string>>({});
+  const [addingSubtaskFor, setAddingSubtaskFor] = useState<Record<string, boolean>>({});
+  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
+  const [editingSubtaskTitle, setEditingSubtaskTitle] = useState('');
 
   const loadAll = useCallback(async () => {
     if (!isTauri()) return;
@@ -170,6 +190,7 @@ export default function CalendarPage() {
       category: t.category || 'Personal',
       due_date: t.due_date || selectedDate || todayStr(),
       due_time: t.due_time || '',
+      estimated_minutes: t.estimated_minutes && t.estimated_minutes > 0 ? String(t.estimated_minutes) : '',
       status: t.status,
     });
     setTaskModalOpen(true);
@@ -177,6 +198,7 @@ export default function CalendarPage() {
 
   const handleSaveTask = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedEst = parseInt(taskForm.estimated_minutes, 10);
     const payload = {
       title: taskForm.title,
       description: taskForm.description,
@@ -184,6 +206,7 @@ export default function CalendarPage() {
       category: taskForm.category,
       due_date: taskForm.due_date || null,
       due_time: taskForm.due_time || null,
+      estimated_minutes: Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : null,
       status: taskForm.status,
     };
     try {
@@ -214,6 +237,61 @@ export default function CalendarPage() {
   const toggleTaskDone = async (t: Task) => {
     try {
       await api('set_task_status', { id: t.id, status: t.status === 'done' ? 'todo' : 'done' });
+      await loadAll();
+      notifyChange();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleAddSubtask = async (taskId: string) => {
+    const txt = (newSubtaskText[taskId] || '').trim();
+    if (!txt) return;
+    try {
+      await api('add_task_subtask', { taskId, title: txt });
+      setNewSubtaskText((prev) => ({ ...prev, [taskId]: '' }));
+      await loadAll();
+      notifyChange();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleToggleSubtask = async (subId: string, completed: boolean) => {
+    try {
+      await api('toggle_task_subtask', { id: subId, completed: !completed });
+      await loadAll();
+      notifyChange();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleSaveSubtaskEdit = async (subId: string) => {
+    const trimmed = editingSubtaskTitle.trim();
+    if (!trimmed) {
+      toast('Subtask title cannot be empty', 'error');
+      return;
+    }
+    try {
+      await api('update_task_subtask', { id: subId, title: trimmed });
+      setEditingSubtaskId(null);
+      setEditingSubtaskTitle('');
+      await loadAll();
+      notifyChange();
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const handleDeleteSubtask = async (subId: string) => {
+    try {
+      await api('delete_task_subtask', { id: subId });
+      if (editingSubtaskId === subId) {
+        setEditingSubtaskId(null);
+        setEditingSubtaskTitle('');
+      }
+      toast('Subtask removed');
       await loadAll();
       notifyChange();
     } catch (err) {
@@ -488,32 +566,173 @@ export default function CalendarPage() {
             {selectedDayTasks.length === 0 ? (
               <p className="text-[12.5px] text-ink-muted p-3 rounded-[12px] bg-canvas-alt/50">No tasks due on this date.</p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {selectedDayTasks.map((t) => {
                   const pColor: PastelColor = t.priority === 'urgent' || t.priority === 'high' ? 'peach' : t.priority === 'low' ? 'mint' : 'lavender';
+                  const subs = t.subtasks || [];
+                  const doneSubs = subs.filter((s) => s.completed).length;
+                  const showAddInput = !!addingSubtaskFor[t.id];
+                  const estLabel = formatEstimate(t.estimated_minutes);
                   return (
-                    <div key={t.id} className="p-3 rounded-[14px] bg-canvas-alt/70 flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                        <button onClick={() => toggleTaskDone(t)} className="mt-0.5 shrink-0" aria-label="Toggle task complete">
-                          {t.status === 'done' ? <CheckCircle2 size={18} className="text-[#3DA56D]" /> : <Circle size={18} className="text-ink-muted hover:text-[#6B52D6]" />}
-                        </button>
-                        <div className="min-w-0">
-                          <div className={`text-[13.5px] font-extrabold ${t.status === 'done' ? 'line-through text-ink-muted' : 'text-ink'}`}>{t.title}</div>
-                          <div className="flex flex-wrap items-center gap-2 mt-1">
-                            <StatusPill color={t.status === 'done' ? 'mint' : pColor}>{t.status === 'done' ? 'Done' : t.priority}</StatusPill>
-                            <span className="text-[11px] font-semibold text-ink-muted">{t.category}{t.due_time ? ` · ${t.due_time}` : ''}</span>
+                    <div key={t.id} className="p-3 rounded-[14px] bg-canvas-alt/70 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <button onClick={() => toggleTaskDone(t)} className="mt-0.5 shrink-0" aria-label="Toggle task complete">
+                            {t.status === 'done' ? <CheckCircle2 size={18} className="text-[#3DA56D]" /> : <Circle size={18} className="text-ink-muted hover:text-[#6B52D6]" />}
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className={`text-[13.5px] font-extrabold ${t.status === 'done' ? 'line-through text-ink-muted' : 'text-ink'}`}>{t.title}</div>
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                              <StatusPill color={t.status === 'done' ? 'mint' : pColor}>{t.status === 'done' ? 'Done' : t.priority}</StatusPill>
+                              <span className="text-[11px] font-semibold text-ink-muted">{t.category}{t.due_time ? ` · ${t.due_time}` : ''}</span>
+                              {estLabel && (
+                                <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-lavender-dark bg-lavender-tint/80 px-2 py-0.5 rounded-full tabular-nums">
+                                  <Hourglass size={10} /> ~{estLabel}
+                                </span>
+                              )}
+                              {subs.length > 0 && (
+                                <span className="text-[10.5px] font-bold text-ink-muted tabular-nums">
+                                  {doneSubs}/{subs.length} subtasks
+                                </span>
+                              )}
+                            </div>
+                            {t.description && <p className="text-[12px] text-ink-secondary mt-1">{t.description}</p>}
                           </div>
-                          {t.description && <p className="text-[12px] text-ink-secondary mt-1">{t.description}</p>}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setAddingSubtaskFor((prev) => ({ ...prev, [t.id]: !prev[t.id] }))}
+                            className="px-2 py-1 rounded-full text-[11px] font-bold bg-white/80 text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark transition-colors"
+                          >
+                            + Subtask
+                          </button>
+                          <button onClick={() => openEditTask(t)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit task">
+                            <Edit3 size={14} />
+                          </button>
+                          <button onClick={() => setDeleteTarget({ kind: 'task', id: t.id, title: t.title })} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]" aria-label="Delete task">
+                            <Trash2 size={14} />
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button onClick={() => openEditTask(t)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit task">
-                          <Edit3 size={14} />
-                        </button>
-                        <button onClick={() => setDeleteTarget({ kind: 'task', id: t.id, title: t.title })} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]" aria-label="Delete task">
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
+
+                      {/* Subtasks list + inline add/edit/delete */}
+                      {(subs.length > 0 || showAddInput) && (
+                        <div className="pl-7 space-y-1.5 pt-1 border-t border-[rgba(60,48,92,0.06)]">
+                          {subs.map((s) => {
+                            const isEditingSub = editingSubtaskId === s.id;
+                            if (isEditingSub) {
+                              return (
+                                <div key={s.id} className="flex items-center gap-1.5">
+                                  <input
+                                    autoFocus
+                                    value={editingSubtaskTitle}
+                                    onChange={(e) => setEditingSubtaskTitle(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void handleSaveSubtaskEdit(s.id);
+                                      } else if (e.key === 'Escape') {
+                                        setEditingSubtaskId(null);
+                                        setEditingSubtaskTitle('');
+                                      }
+                                    }}
+                                    className="clay-input flex-1 px-2.5 py-1 text-[12px]"
+                                    aria-label="Edit subtask title"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSaveSubtaskEdit(s.id)}
+                                    className="w-6 h-6 rounded-full hover:bg-mint-tint flex items-center justify-center text-mint-dark"
+                                    aria-label="Save subtask"
+                                  >
+                                    <Check size={13} strokeWidth={2.5} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingSubtaskId(null);
+                                      setEditingSubtaskTitle('');
+                                    }}
+                                    className="w-6 h-6 rounded-full hover:bg-canvas-alt flex items-center justify-center text-ink-muted"
+                                    aria-label="Cancel subtask edit"
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div key={s.id} className="group flex items-center justify-between gap-2 text-[12.5px] py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleSubtask(s.id, s.completed)}
+                                  className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                                >
+                                  {s.completed ? (
+                                    <CheckCircle2 size={15} className="text-[#3DA56D] shrink-0" />
+                                  ) : (
+                                    <Circle size={15} className="text-ink-muted hover:text-[#6B52D6] shrink-0" />
+                                  )}
+                                  <span className={`break-words ${s.completed ? 'line-through text-ink-muted font-medium' : 'text-ink-secondary font-semibold'}`}>
+                                    {s.title}
+                                  </span>
+                                </button>
+                                <div className="flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingSubtaskId(s.id);
+                                      setEditingSubtaskTitle(s.title);
+                                    }}
+                                    className="w-6 h-6 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-muted hover:text-lavender-dark"
+                                    aria-label={`Edit subtask ${s.title}`}
+                                  >
+                                    <Edit3 size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteSubtask(s.id)}
+                                    className="w-6 h-6 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-ink-muted hover:text-[#A32D27]"
+                                    aria-label={`Delete subtask ${s.title}`}
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          {showAddInput && (
+                            <form
+                              className="flex items-center gap-2 pt-1"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleAddSubtask(t.id);
+                              }}
+                            >
+                              <input
+                                autoFocus
+                                value={newSubtaskText[t.id] || ''}
+                                onChange={(e) => setNewSubtaskText((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                                placeholder="Add subtask..."
+                                className="clay-input flex-1 px-2.5 py-1 text-[12px]"
+                              />
+                              <button type="submit" className="clay-btn-primary px-3 py-1 text-[11.5px] font-bold">
+                                Add
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAddingSubtaskFor((prev) => ({ ...prev, [t.id]: false }))}
+                                className="text-[11.5px] font-bold text-ink-muted hover:text-ink px-1"
+                              >
+                                Done
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -626,7 +845,7 @@ export default function CalendarPage() {
               <input value={taskForm.category} onChange={(e) => setTaskForm({ ...taskForm, category: e.target.value })} className="clay-input w-full px-2.5 py-2 text-[13px]" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Date (Reschedule)</label>
               <input type="date" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
@@ -634,6 +853,18 @@ export default function CalendarPage() {
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Time</label>
               <input type="time" value={taskForm.due_time} onChange={(e) => setTaskForm({ ...taskForm, due_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
+            </div>
+            <div>
+              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Est. Time (min)</label>
+              <input
+                type="number"
+                min={1}
+                max={1440}
+                value={taskForm.estimated_minutes}
+                onChange={(e) => setTaskForm({ ...taskForm, estimated_minutes: e.target.value })}
+                placeholder="e.g., 45"
+                className="clay-input w-full px-3 py-2 text-[13px] tabular-nums"
+              />
             </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">

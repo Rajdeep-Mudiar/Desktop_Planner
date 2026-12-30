@@ -9,6 +9,7 @@ import {
   Columns3,
   Search,
   Clock,
+  Hourglass,
   Tag,
 } from 'lucide-react';
 import { api, isTauri, todayStr } from '@/services/api';
@@ -22,6 +23,25 @@ const PRIORITY_COLOR: Record<string, PastelColor> = {
   high: 'peach',
   urgent: 'blush',
 };
+
+const EST_TIME_PRESETS = [
+  { label: '15m', minutes: 15 },
+  { label: '30m', minutes: 30 },
+  { label: '45m', minutes: 45 },
+  { label: '1h', minutes: 60 },
+  { label: '2h', minutes: 120 },
+  { label: '3h', minutes: 180 },
+];
+
+function formatEstimate(mins?: number | null): string | null {
+  if (!mins || mins <= 0) return null;
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${mins}m`;
+}
 
 export default function TasksPage() {
   const { toast } = useAppStore();
@@ -45,6 +65,7 @@ export default function TasksPage() {
     category: 'Personal',
     due_date: todayStr(),
     due_time: '',
+    estimated_minutes: '',
     goal_id: '',
     project_id: '',
     recurrence_rule: '',
@@ -90,7 +111,7 @@ export default function TasksPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ title: '', description: '', status: 'todo', priority: 'medium', category: 'Personal', due_date: today, due_time: '', goal_id: '', project_id: '', recurrence_rule: '', tags: '' });
+    setForm({ title: '', description: '', status: 'todo', priority: 'medium', category: 'Personal', due_date: today, due_time: '', estimated_minutes: '', goal_id: '', project_id: '', recurrence_rule: '', tags: '' });
     setModalOpen(true);
   };
 
@@ -104,6 +125,7 @@ export default function TasksPage() {
       category: t.category,
       due_date: t.due_date || '',
       due_time: t.due_time || '',
+      estimated_minutes: t.estimated_minutes && t.estimated_minutes > 0 ? String(t.estimated_minutes) : '',
       goal_id: t.goal_id || '',
       project_id: t.project_id || '',
       recurrence_rule: t.recurrence_rule || '',
@@ -114,6 +136,7 @@ export default function TasksPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedEst = parseInt(form.estimated_minutes, 10);
     const payload = {
       title: form.title,
       description: form.description,
@@ -122,6 +145,7 @@ export default function TasksPage() {
       category: form.category,
       due_date: form.due_date || null,
       due_time: form.due_time || null,
+      estimated_minutes: Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : null,
       goal_id: form.goal_id || null,
       project_id: form.project_id || null,
       recurrence_rule: form.recurrence_rule || null,
@@ -230,6 +254,11 @@ export default function TasksPage() {
                         <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11.5px] font-semibold text-ink-muted">
                           <span>{t.category}</span>
                           {t.due_date && <span className="inline-flex items-center gap-1"><Clock size={12} /> {t.due_date}{t.due_time ? ` ${t.due_time}` : ''}</span>}
+                          {formatEstimate(t.estimated_minutes) && (
+                            <span className="inline-flex items-center gap-1 text-lavender-dark bg-lavender-tint/70 px-2 py-0.5 rounded-full font-bold tabular-nums">
+                              <Hourglass size={11} /> ~{formatEstimate(t.estimated_minutes)}
+                            </span>
+                          )}
                           {(t.tags || []).map((tag) => (
                             <span key={tag} className="inline-flex items-center gap-1 text-[#5B43C4]"><Tag size={11} /> {tag}</span>
                           ))}
@@ -316,8 +345,15 @@ export default function TasksPage() {
                       className="clay-card p-3.5 cursor-grab active:cursor-grabbing"
                     >
                       <div className="text-[13.5px] font-extrabold text-ink">{t.title}</div>
-                      <div className="flex items-center justify-between mt-2">
-                        <StatusPill color={PRIORITY_COLOR[t.priority] || 'lavender'}>{t.priority}</StatusPill>
+                      <div className="flex items-center justify-between gap-2 mt-2">
+                        <div className="flex items-center gap-1.5">
+                          <StatusPill color={PRIORITY_COLOR[t.priority] || 'lavender'}>{t.priority}</StatusPill>
+                          {formatEstimate(t.estimated_minutes) && (
+                            <span className="text-[10.5px] font-bold text-lavender-dark bg-lavender-tint/70 px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 tabular-nums">
+                              <Hourglass size={10} /> {formatEstimate(t.estimated_minutes)}
+                            </span>
+                          )}
+                        </div>
                         {t.due_date && <span className="text-[11px] font-bold text-ink-muted">{t.due_date}</span>}
                       </div>
                     </div>
@@ -362,7 +398,7 @@ export default function TasksPage() {
               <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="clay-input w-full px-2.5 py-2 text-[13px]" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Date</label>
               <input type="date" value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
@@ -371,6 +407,46 @@ export default function TasksPage() {
               <label className="block text-[12px] font-bold text-ink-secondary mb-1">Due Time</label>
               <input type="time" value={form.due_time} onChange={(e) => setForm({ ...form, due_time: e.target.value })} className="clay-input w-full px-3 py-2 text-[13px]" />
             </div>
+            <div>
+              <label htmlFor="task-est-minutes" className="block text-[12px] font-bold text-ink-secondary mb-1">
+                Est. Time (min)
+                {parseInt(form.estimated_minutes, 10) >= 60 && (
+                  <span className="text-lavender-dark font-semibold ml-1.5">
+                    = {formatEstimate(parseInt(form.estimated_minutes, 10))}
+                  </span>
+                )}
+              </label>
+              <input
+                id="task-est-minutes"
+                type="number"
+                min={1}
+                max={1440}
+                value={form.estimated_minutes}
+                onChange={(e) => setForm({ ...form, estimated_minutes: e.target.value })}
+                placeholder="e.g., 45"
+                className="clay-input w-full px-3 py-2 text-[13px] tabular-nums"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 -mt-1">
+            <span className="text-[11px] font-bold text-ink-muted mr-1">Quick estimate:</span>
+            {EST_TIME_PRESETS.map((p) => {
+              const active = parseInt(form.estimated_minutes, 10) === p.minutes;
+              return (
+                <button
+                  key={p.minutes}
+                  type="button"
+                  onClick={() => setForm({ ...form, estimated_minutes: active ? '' : String(p.minutes) })}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+                    active
+                      ? 'bg-[#6B52D6] text-white'
+                      : 'bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
