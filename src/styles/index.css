@@ -259,3 +259,72 @@ html, body, #root {
     page-break-inside: avoid;
   }
 }
+
+/* Goal Mountain Ambient Animations (transform & opacity only) */
+@keyframes gm-cloud-drift {
+  0%, 100% { transform: translate3d(-6px, 0, 0); opacity: 0.32; }
+  50% { transform: translate3d(8px, -2px, 0); opacity: 0.58; }
+}
+@keyframes gm-smoke-rise {
+  0% { transform: translate3d(0, 0, 0) scale(0.6); opacity: 0; }
+  20% { opacity: 0.65; }
+  100% { transform: translate3d(-6px, -26px, 0) scale(1.65); opacity: 0; }
+}
+@keyframes gm-pin-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -4px, 0); }
+}
+@keyframes gm-radar-pulse {
+  0% { transform: translate(-50%, -50%) scale(0.65); opacity: 0.72; }
+  100% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
+}
+@keyframes gm-summit-twinkle {
+  0%, 100% { transform: translate(-50%, -50%) scale(0.75) rotate(0deg); opacity: 0.3; }
+  50% { transform: translate(-50%, -50%) scale(1.25) rotate(22deg); opacity: 1; }
+}
+@keyframes gm-trail-dash {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -18; }
+}
+.gm-cloud {
+  animation: gm-cloud-drift 11s ease-in-out infinite;
+}
+.gm-cloud-alt {
+  animation: gm-cloud-drift 15s ease-in-out infinite reverse;
+}
+.gm-smoke {
+  animation: gm-smoke-rise 3.6s ease-out infinite;
+}
+.gm-pin-bob {
+  animation: gm-pin-bob 2.8s ease-in-out infinite;
+}
+.gm-radar {
+  animation: gm-radar-pulse 2.2s ease-out infinite;
+}
+.gm-glint {
+  animation: gm-summit-twinkle 2.6s ease-in-out infinite;
+}
+.gm-dash-flow {
+  animation: gm-trail-dash 1.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gm-cloud,
+  .gm-cloud-alt,
+  .gm-smoke,
+  .gm-pin-bob,
+  .gm-radar,
+  .gm-glint,
+  .gm-dash-flow {
+    animation: none !important;
+  }
+}
+.reduced-motion .gm-cloud,
+.reduced-motion .gm-cloud-alt,
+.reduced-motion .gm-smoke,
+.reduced-motion .gm-pin-bob,
+.reduced-motion .gm-radar,
+.reduced-motion .gm-glint,
+.reduced-motion .gm-dash-flow {
+  animation: none !important;
+}

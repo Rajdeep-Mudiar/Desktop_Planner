@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   LayoutDashboard,
   Calendar,
@@ -143,15 +144,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-canvas text-ink">
-      {/* Pastel Lavender Clay Sidebar */}
+      {/* Pastel Lavender Clay Sidebar — fully minimizable to 0px */}
       <aside
-        className={`clay-sidebar-bg h-full flex flex-col shrink-0 transition-[width] duration-200 relative z-20 ${
-          sidebarCollapsed ? 'w-[74px]' : 'w-[244px]'
+        aria-hidden={sidebarCollapsed}
+        className={`clay-sidebar-bg h-full flex flex-col shrink-0 transition-all duration-200 relative z-20 overflow-hidden ${
+          sidebarCollapsed ? 'w-0 opacity-0 pointer-events-none' : 'w-[244px] opacity-100'
         }`}
-        style={{ boxShadow: '6px 0 24px -10px rgba(74, 58, 112, 0.22)' }}
+        style={sidebarCollapsed ? undefined : { boxShadow: '6px 0 24px -10px rgba(74, 58, 112, 0.22)' }}
       >
         {/* Brand Row */}
-        <div className={`flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'} pt-4 pb-3`}>
+        <div className="flex items-center justify-between px-4 pt-4 pb-3 min-w-[244px]">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={settings.profile_avatar === 'girl' ? '/assets/avatar-girl.png' : '/assets/avatar-boy.png'}
@@ -161,67 +163,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 boxShadow: '0 6px 14px -3px rgba(58, 42, 102, 0.25)',
               }}
             />
-            {!sidebarCollapsed && (
-              <div className="min-w-0">
-                <div className="font-display font-extrabold text-[17px] leading-tight text-[#231D36] tracking-tight">LIFE OS</div>
-                <div className="text-[11px] font-bold text-[#3D3163] opacity-85 truncate">Personal OS</div>
-              </div>
-            )}
+            <div className="min-w-0">
+              <div className="font-display font-extrabold text-[17px] leading-tight text-[#231D36] tracking-tight">LIFE OS</div>
+              <div className="text-[11px] font-bold text-[#3D3163] opacity-85 truncate">Personal OS</div>
+            </div>
           </div>
-          {!sidebarCollapsed && (
-            <button
-              onClick={toggleSidebar}
-              aria-label="Collapse sidebar"
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[#261E3D] hover:bg-white/40 transition-colors"
-            >
-              <PanelLeftClose size={16} />
-            </button>
-          )}
-        </div>
-
-        {sidebarCollapsed && (
           <button
             onClick={toggleSidebar}
-            aria-label="Expand sidebar"
-            className="mx-auto mb-2 w-8 h-8 rounded-full flex items-center justify-center text-[#261E3D] hover:bg-white/40 transition-colors"
+            aria-label="Minimize sidebar"
+            title="Minimize sidebar (Ctrl+\)"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-[#261E3D] hover:bg-white/40 transition-colors shrink-0"
           >
-            <PanelLeftOpen size={16} />
+            <PanelLeftClose size={16} />
           </button>
-        )}
+        </div>
 
         {/* Nav Groups */}
-        <nav className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-3" aria-label="Main navigation">
+        <nav className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-3 min-w-[244px]" aria-label="Main navigation">
           {NAV_GROUPS.map((group) => {
-            if (group.label === 'INSIGHTS') {
-              // Filter Achievements if disabled
-              const items = group.items.filter(
-                (i) => i.to !== '/achievements' || settings.gamification_enabled !== 'false',
-              );
-              return (
-                <div key={group.label}>
-                  {!sidebarCollapsed && (
-                    <div className="px-3 mb-1 text-[10.5px] font-extrabold tracking-wider text-[#3A2E5C]/75">
-                      {group.label}
-                    </div>
-                  )}
-                  <div className="space-y-0.5">
-                    {items.map((item) => (
-                      <SidebarLink key={item.to} item={item} collapsed={sidebarCollapsed} active={location.pathname === item.to} />
-                    ))}
-                  </div>
-                </div>
-              );
-            }
+            const items =
+              group.label === 'INSIGHTS'
+                ? group.items.filter((i) => i.to !== '/achievements' || settings.gamification_enabled !== 'false')
+                : group.items;
             return (
               <div key={group.label}>
-                {!sidebarCollapsed && (
-                  <div className="px-3 mb-1 text-[10.5px] font-extrabold tracking-wider text-[#3A2E5C]/75">
-                    {group.label}
-                  </div>
-                )}
+                <div className="px-3 mb-1 text-[10.5px] font-extrabold tracking-wider text-[#3A2E5C]/75">
+                  {group.label}
+                </div>
                 <div className="space-y-0.5">
-                  {group.items.map((item) => (
-                    <SidebarLink key={item.to} item={item} collapsed={sidebarCollapsed} active={location.pathname === item.to} />
+                  {items.map((item) => (
+                    <SidebarLink key={item.to} item={item} collapsed={false} active={location.pathname === item.to} />
                   ))}
                 </div>
               </div>
@@ -230,19 +201,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Bottom Local-Only Privacy Badge */}
-        <div className={`p-3 ${sidebarCollapsed ? 'flex justify-center' : ''}`}>
+        <div className="p-3 min-w-[244px]">
           <div
-            className={`rounded-[16px] flex items-center gap-2 text-[#231D36] ${sidebarCollapsed ? 'w-10 h-10 justify-center p-0' : 'px-3 py-2.5'}`}
+            className="rounded-[16px] flex items-center gap-2 text-[#231D36] px-3 py-2.5"
             style={{ background: 'rgba(255, 253, 251, 0.52)', boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.8)' }}
             title="All data stays on this device. Zero telemetry."
           >
             <ShieldCheck size={17} className="text-[#1F6B43] shrink-0" />
-            {!sidebarCollapsed && (
-              <div className="min-w-0 leading-tight">
-                <div className="text-[11.5px] font-extrabold text-[#1F6B43]">Local Only</div>
-                <div className="text-[10.5px] font-semibold text-[#3D3163] truncate">Offline Ready · {settings.planning_year || '2027'}</div>
-              </div>
-            )}
+            <div className="min-w-0 leading-tight">
+              <div className="text-[11.5px] font-extrabold text-[#1F6B43]">Local Only</div>
+              <div className="text-[10.5px] font-semibold text-[#3D3163] truncate">Offline Ready · {settings.planning_year || '2027'}</div>
+            </div>
           </div>
         </div>
       </aside>
@@ -251,28 +220,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0 h-full">
         {/* Top Bar */}
         <header className="h-[68px] px-6 flex items-center justify-between gap-4 shrink-0 bg-canvas/90 z-10">
-          {/* Recessed Search Bar */}
-          <button
-            onClick={() => setSearchOpen(true)}
-            className="clay-input flex items-center gap-2.5 px-4 py-2 w-full max-w-md text-left text-[13.5px] text-ink-muted hover:bg-white transition-colors"
-          >
-            <Search size={16} className="shrink-0" />
-            <span className="flex-1 truncate">Search tasks, goals, notes, events...</span>
-            <kbd className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-white/80 text-ink-secondary">
-              Ctrl+K
-            </kbd>
-          </button>
+          <div className="flex items-center gap-2.5 flex-1 min-w-0 max-w-lg">
+            {sidebarCollapsed && (
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={toggleSidebar}
+                aria-label="Show sidebar"
+                title="Show sidebar (Ctrl+\)"
+                className="w-10 h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#5B43C4] shrink-0"
+              >
+                <PanelLeftOpen size={18} />
+              </motion.button>
+            )}
+            {/* Recessed Search Bar */}
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="clay-input flex items-center gap-2.5 px-4 py-2 flex-1 min-w-0 text-left text-[13.5px] text-ink-muted hover:bg-white transition-colors"
+            >
+              <Search size={16} className="shrink-0" />
+              <span className="flex-1 truncate">Search tasks, goals, notes, events...</span>
+              <kbd className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-white/80 text-ink-secondary">
+                Ctrl+K
+              </kbd>
+            </button>
+          </div>
 
           {/* Right Action Controls */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <button
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.96 }}
               onClick={() => setQuickAddOpen(true)}
               className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold"
               title="Quick Capture (Ctrl+Shift+N)"
             >
               <Plus size={16} strokeWidth={2.5} />
               <span className="hidden md:inline">Quick Add</span>
-            </button>
+            </motion.button>
 
             <button
               onClick={() => navigate('/ai-assistant')}
