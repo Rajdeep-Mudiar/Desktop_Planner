@@ -921,9 +921,21 @@ pub async fn run_sync_server(
 // ---------------- CLIENT HELPERS (Mobile -> Desktop over Wi-Fi) ----------------
 
 pub fn normalize_peer_url(raw: &str) -> String {
-    let trimmed = raw.trim().trim_end_matches('/');
+    let mut trimmed = raw.trim().trim_end_matches('/').replace(' ', "");
+    // Gracefully fix common mobile keyboard typo: "192.168.31.83.47821" -> "192.168.31.83:47821"
+    if !trimmed.contains(':') {
+        let bare = trimmed
+            .strip_prefix("http://")
+            .or_else(|| trimmed.strip_prefix("https://"))
+            .unwrap_or(&trimmed);
+        let octets: Vec<&str> = bare.split('.').collect();
+        if octets.len() == 5 && octets.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+            let prefix = if trimmed.starts_with("https://") { "https://" } else { "http://" };
+            trimmed = format!("{prefix}{}.{}.{}.{}:{}", octets[0], octets[1], octets[2], octets[3], octets[4]);
+        }
+    }
     let with_scheme = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        trimmed.to_string()
+        trimmed
     } else {
         format!("http://{trimmed}")
     };

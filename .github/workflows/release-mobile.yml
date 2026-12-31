@@ -101,6 +101,7 @@ jobs:
           files: mobile_app/LIFE-OS-mobile.apk
           name: LIFE OS Mobile ${{ github.ref_name }}
           body: Download LIFE-OS-mobile.apk to update LIFE OS on Android. Your local data is preserved automatically.
+          generate_release_notes: true
           make_latest: 'false'
           draft: false
           prerelease: false

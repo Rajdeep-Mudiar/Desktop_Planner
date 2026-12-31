@@ -22,7 +22,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { api, formatBytes, isTauri } from '@/services/api';
-import { openExternalApkUrl, type MobileUpdateInfo } from '@/components/UpdateBanner';
+import { triggerMobileUpdateModal, type MobileUpdateInfo } from '@/components/UpdateBanner';
 import { useAppStore } from '@/stores/appStore';
 import { PageHeader, StatusPill } from '@/components/ui/Clay';
 import { SyncPanel } from '@/components/SyncPanel';
@@ -88,7 +88,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
   const [newPin, setNewPin] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState('');
-  const [foundApkUrl, setFoundApkUrl] = useState<string | null>(null);
+  const [foundUpdate, setFoundUpdate] = useState<MobileUpdateInfo | null>(null);
 
   useEffect(() => { setTab(initialTab); }, [initialTab]);
 
@@ -178,13 +178,13 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
               <div className="text-[12px] text-ink-muted">{updateMsg || 'Checks GitHub Releases for newer signed APKs'}</div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {foundApkUrl && (
+              {foundUpdate && (
                 <button
                   type="button"
-                  onClick={() => openExternalApkUrl(foundApkUrl)}
+                  onClick={() => triggerMobileUpdateModal(foundUpdate)}
                   className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5"
                 >
-                  <DownloadCloud size={14} /> Download APK
+                  <DownloadCloud size={14} /> Update v{foundUpdate.latest_version}
                 </button>
               )}
               <button
@@ -193,13 +193,13 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
                 onClick={async () => {
                   setCheckingUpdate(true);
                   setUpdateMsg('Checking GitHub Releases...');
-                  setFoundApkUrl(null);
+                  setFoundUpdate(null);
                   try {
                     const res = await api<MobileUpdateInfo>('check_mobile_update');
                     if (res.update_available && res.apk_url) {
                       setUpdateMsg(`Update v${res.latest_version} is ready to install!`);
-                      setFoundApkUrl(res.apk_url);
-                      toast(`Update v${res.latest_version} available!`);
+                      setFoundUpdate(res);
+                      triggerMobileUpdateModal(res);
                     } else if (res.latest_version && res.latest_version !== res.current_version && !res.apk_url) {
                       setUpdateMsg(`v${res.latest_version} exists, but no APK asset is attached yet.`);
                     } else {

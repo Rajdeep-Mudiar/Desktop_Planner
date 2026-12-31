@@ -328,3 +328,20 @@ html, body, #root {
 .reduced-motion .gm-dash-flow {
   animation: none !important;
 }
+
+/* Wavy animated progress bar for in-app mobile updater */
+@keyframes update-wave-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-32px); }
+}
+.update-wave-path {
+  animation: update-wave-scroll 1.15s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-wave-path {
+    animation: none !important;
+  }
+}
+.reduced-motion .update-wave-path {
+  animation: none !important;
+}

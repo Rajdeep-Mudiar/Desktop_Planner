@@ -370,6 +370,9 @@ export function SyncPanel({ mode = 'desktop' }: { mode?: 'desktop' | 'mobile' })
                   placeholder="e.g., 192.168.1.42:47821"
                   className="clay-input w-full px-3.5 py-2.5 text-[14px] font-mono"
                 />
+                <p className="text-[11px] font-semibold text-ink-muted mt-1">
+                  Use a colon (<code>:</code>) before <code>47821</code> — or just enter the IP (like <code>192.168.31.83</code>).
+                </p>
               </div>
               <div>
                 <label className="block text-[12px] font-bold text-ink-secondary mb-1">
