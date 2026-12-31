@@ -468,20 +468,20 @@ export default function TasksPage() {
       />
 
       {/* Filter Bar */}
-      <div className="clay-card p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="clay-card p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+        <div className="mobile-scroll-pills items-center">
           {(['all', 'today', 'upcoming', 'overdue', 'completed'] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`px-3.5 py-1.5 rounded-full text-[12px] font-extrabold capitalize transition-all inline-flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-full text-[12px] font-extrabold capitalize whitespace-nowrap transition-all inline-flex items-center gap-1.5 ${
                 filter === f ? 'bg-[#6B52D6] text-white' : 'bg-canvas-alt text-ink-secondary hover:bg-lavender-tint'
               }`}
             >
               <span>{f}</span>
               {f === 'overdue' && overdueTasks.length > 0 && (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10.5px] font-extrabold tabular-nums ${
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-extrabold tabular-nums ${
                     filter === f ? 'bg-white/25 text-white' : 'bg-peach-tint text-peach-dark'
                   }`}
                 >
@@ -491,12 +491,12 @@ export default function TasksPage() {
             </button>
           ))}
         </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:flex-none">
+        <div className="grid grid-cols-[1fr_auto] sm:flex sm:items-center gap-2 w-full sm:w-auto">
+          <div className="relative min-w-0">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search tasks..." className="clay-input pl-8 pr-3 py-2 sm:py-1.5 text-[12.5px] w-full sm:w-48" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search tasks..." className="clay-input h-9 pl-8 pr-3 text-[12.5px] w-full sm:w-48" />
           </div>
-          <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="clay-input px-3 py-2 sm:py-1.5 text-[12.5px] w-full sm:w-auto">
+          <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="clay-input h-9 px-3 text-[12.5px] w-auto whitespace-nowrap">
             <option value="all">All priorities</option>
             <option value="urgent">Urgent</option>
             <option value="high">High</option>
@@ -577,131 +577,144 @@ export default function TasksPage() {
             filtered.map((t) => {
               const isOverdue = t.due_date && t.due_date < today && t.status !== 'done';
               return (
-                <div key={t.id} className="clay-card p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <button onClick={() => setStatus(t.id, t.status === 'done' ? 'todo' : 'done')} className="mt-0.5 shrink-0" aria-label="Toggle complete">
-                        {t.status === 'done' ? <CheckCircle2 size={21} className="text-[#3DA56D]" /> : <Circle size={21} className="text-ink-muted hover:text-[#6B52D6]" />}
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={`text-[14.5px] font-extrabold ${t.status === 'done' ? 'line-through text-ink-muted' : 'text-ink'}`}>{t.title}</span>
-                          <StatusPill color={PRIORITY_COLOR[t.priority] || 'lavender'}>{t.priority}</StatusPill>
-                          <StatusPill color={t.status === 'done' ? 'mint' : t.status === 'in_progress' ? 'butter' : 'sky'}>{t.status.replace('_', ' ')}</StatusPill>
-                          {isOverdue && <StatusPill color="peach">Overdue</StatusPill>}
-                        </div>
-                        {t.description && <p className="text-[12.5px] text-ink-secondary mt-1">{t.description}</p>}
-                        <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11.5px] font-semibold text-ink-muted">
-                          <span>{t.category}</span>
-                          {t.due_date && <span className="inline-flex items-center gap-1"><Clock size={12} /> {t.due_date}{t.due_time ? ` ${t.due_time}` : ''}</span>}
-                          {formatEstimate(t.estimated_minutes) && (
-                            <span className="inline-flex items-center gap-1 text-lavender-dark bg-lavender-tint/70 px-2 py-0.5 rounded-full font-bold tabular-nums">
-                              <Hourglass size={11} /> ~{formatEstimate(t.estimated_minutes)}
-                            </span>
-                          )}
-                          <SubtaskMetaBar
-                            task={t}
-                            collapsed={Boolean(collapsedSubtasks[t.id])}
-                            onToggleCollapse={() => toggleSubtasksCollapsed(t.id)}
-                            onSyncParentEstimate={(mins) => void handleSyncParentEstimate(t, mins)}
-                          />
-                          {(t.tags || []).map((tag) => (
-                            <span key={tag} className="inline-flex items-center gap-1 text-[#5B43C4]"><Tag size={11} /> {tag}</span>
-                          ))}
-                        </div>
-
-                        {/* Subtasks */}
-                        <SubtaskSection
-                          task={t}
-                          expanded={!collapsedSubtasks[t.id]}
-                          showInput={subtaskText[t.id] !== undefined}
-                          draft={subtaskText[t.id] || ''}
-                          onDraftChange={(val) => setSubtaskText((prev) => ({ ...prev, [t.id]: val }))}
-                          onAddOne={handleAddSubtask}
-                          onAddMany={handleAddManySubtasks}
-                          onToggle={handleToggleSubtask}
-                          onUpdateTitle={handleUpdateSubtaskTitle}
-                          onSetEstimate={handleSetSubtaskEstimate}
-                          onReorder={handleReorderSubtasks}
-                          onPromote={handlePromoteSubtask}
-                          onDelete={handleDeleteSubtask}
-                          onStartFocus={handleStartSubtaskFocus}
-                          onMarkParentDone={(parent) => setStatus(parent.id, 'done')}
-                          autoFocusTrigger={subtaskFocusTick[t.id]}
-                        />
-                      </div>
+                <div key={t.id} className="clay-card p-3.5 sm:p-4 flex flex-col gap-2">
+                  {/* Row 1: Checkbox + Title + Edit/Delete pinned top right */}
+                  <div className="flex items-start gap-2.5">
+                    <button onClick={() => setStatus(t.id, t.status === 'done' ? 'todo' : 'done')} className="mt-0.5 shrink-0" aria-label="Toggle complete">
+                      {t.status === 'done' ? <CheckCircle2 size={21} className="text-[#3DA56D]" /> : <Circle size={21} className="text-ink-muted hover:text-[#6B52D6]" />}
+                    </button>
+                    <div className="min-w-0 flex-1 pt-0.5">
+                      <span className={`block text-[14.5px] font-extrabold leading-snug break-words ${t.status === 'done' ? 'line-through text-ink-muted' : 'text-ink'}`}>
+                        {t.title}
+                      </span>
                     </div>
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 max-w-full">
-                      {t.status !== 'done' && (
-                        <div className="flex flex-wrap items-center gap-1 mr-0.5">
-                          {t.due_date !== today && (
-                            <button
-                              type="button"
-                              onClick={() => void rescheduleTask(t, today)}
-                              title={`Set due date to Today (${today})`}
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
-                                isOverdue
-                                  ? 'bg-[#6B52D6] text-white hover:bg-[#5A41C4]'
-                                  : 'bg-lavender-tint/80 text-lavender-dark hover:bg-lavender-tint'
-                              }`}
-                            >
-                              Today
-                            </button>
-                          )}
-                          {t.due_date !== tomorrow && (
-                            <button
-                              type="button"
-                              onClick={() => void rescheduleTask(t, tomorrow)}
-                              title={`Set due date to Tomorrow (${tomorrow})`}
-                              className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-lavender-tint/80 text-lavender-dark hover:bg-[#DDD3FB] transition-colors"
-                            >
-                              Tomorrow
-                            </button>
-                          )}
-                          <label
-                            title="Pick a specific due date"
-                            onClick={(e) => {
-                              const input = e.currentTarget.querySelector('input');
-                              try {
-                                input?.showPicker?.();
-                              } catch {
-                                /* fallback to native input click */
-                              }
-                            }}
-                            className="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark transition-colors cursor-pointer"
-                          >
-                            <Calendar size={11} />
-                            <span>Pick date</span>
-                            <input
-                              type="date"
-                              value={t.due_date || ''}
-                              onChange={(e) => {
-                                if (e.target.value) void rescheduleTask(t, e.target.value);
-                              }}
-                              aria-label={`Pick due date for ${t.title}`}
-                              className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                            />
-                          </label>
-                        </div>
-                      )}
-                      <button
-                        onClick={() => {
-                          setCollapsedSubtasks((prev) => {
-                            if (!prev[t.id]) return prev;
-                            const next = { ...prev, [t.id]: false };
-                            saveCollapsedSubtasks(next);
-                            return next;
-                          });
-                          setSubtaskText((p) => ({ ...p, [t.id]: p[t.id] ?? '' }));
-                          setSubtaskFocusTick((p) => ({ ...p, [t.id]: (p[t.id] || 0) + 1 }));
-                        }}
-                        className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-canvas-alt text-ink-secondary hover:bg-lavender-tint"
-                      >
-                        + Subtask
-                      </button>
+                    <div className="flex items-center gap-0.5 shrink-0 -mr-1 -mt-0.5">
                       <button onClick={() => openEdit(t)} className="w-8 h-8 rounded-full hover:bg-lavender-tint flex items-center justify-center text-ink-secondary" aria-label="Edit task"><Edit3 size={15} /></button>
                       <button onClick={() => setDeleteTarget(t)} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]" aria-label="Delete task"><Trash2 size={15} /></button>
                     </div>
+                  </div>
+
+                  {/* Row 2: Description aligned beneath title */}
+                  {t.description && (
+                    <p className="text-[12.5px] text-ink-secondary leading-relaxed pl-[31px] -mt-0.5 break-words">
+                      {t.description}
+                    </p>
+                  )}
+
+                  {/* Row 3: Metadata & Badges (clean nowrap pills) */}
+                  <div className="flex flex-wrap items-center gap-1.5 pl-[31px] text-[11.5px] font-semibold text-ink-muted">
+                    <StatusPill color={PRIORITY_COLOR[t.priority] || 'lavender'}>{t.priority}</StatusPill>
+                    <StatusPill color={t.status === 'done' ? 'mint' : t.status === 'in_progress' ? 'butter' : 'sky'}>{t.status.replace('_', ' ')}</StatusPill>
+                    {isOverdue && <StatusPill color="peach">Overdue</StatusPill>}
+                    <span className="px-2 py-0.5 rounded-full bg-canvas-alt text-ink-secondary font-bold text-[11px] whitespace-nowrap">{t.category}</span>
+                    {t.due_date && (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5">
+                        <Clock size={11} /> {t.due_date}{t.due_time ? ` ${t.due_time}` : ''}
+                      </span>
+                    )}
+                    {formatEstimate(t.estimated_minutes) && (
+                      <span className="inline-flex items-center gap-1 text-lavender-dark bg-lavender-tint/70 px-2 py-0.5 rounded-full font-bold tabular-nums whitespace-nowrap">
+                        <Hourglass size={11} /> ~{formatEstimate(t.estimated_minutes)}
+                      </span>
+                    )}
+                    <SubtaskMetaBar
+                      task={t}
+                      collapsed={Boolean(collapsedSubtasks[t.id])}
+                      onToggleCollapse={() => toggleSubtasksCollapsed(t.id)}
+                      onSyncParentEstimate={(mins) => void handleSyncParentEstimate(t, mins)}
+                    />
+                    {(t.tags || []).map((tag) => (
+                      <span key={tag} className="inline-flex items-center gap-1 text-[#5B43C4] whitespace-nowrap"><Tag size={11} /> {tag}</span>
+                    ))}
+                  </div>
+
+                  {/* Subtasks */}
+                  <SubtaskSection
+                    task={t}
+                    expanded={!collapsedSubtasks[t.id]}
+                    showInput={subtaskText[t.id] !== undefined}
+                    draft={subtaskText[t.id] || ''}
+                    onDraftChange={(val) => setSubtaskText((prev) => ({ ...prev, [t.id]: val }))}
+                    onAddOne={handleAddSubtask}
+                    onAddMany={handleAddManySubtasks}
+                    onToggle={handleToggleSubtask}
+                    onUpdateTitle={handleUpdateSubtaskTitle}
+                    onSetEstimate={handleSetSubtaskEstimate}
+                    onReorder={handleReorderSubtasks}
+                    onPromote={handlePromoteSubtask}
+                    onDelete={handleDeleteSubtask}
+                    onStartFocus={handleStartSubtaskFocus}
+                    onMarkParentDone={(parent) => setStatus(parent.id, 'done')}
+                    autoFocusTrigger={subtaskFocusTick[t.id]}
+                  />
+
+                  {/* Row 4: Quick Actions Footer */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-0.5 border-t border-[rgba(60,48,92,0.06)]">
+                    {t.status !== 'done' && t.due_date !== today && (
+                      <button
+                        type="button"
+                        onClick={() => void rescheduleTask(t, today)}
+                        title={`Set due date to Today (${today})`}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          isOverdue
+                            ? 'bg-[#6B52D6] text-white hover:bg-[#5A41C4]'
+                            : 'bg-lavender-tint/80 text-lavender-dark hover:bg-lavender-tint'
+                        }`}
+                      >
+                        Today
+                      </button>
+                    )}
+                    {t.status !== 'done' && t.due_date !== tomorrow && (
+                      <button
+                        type="button"
+                        onClick={() => void rescheduleTask(t, tomorrow)}
+                        title={`Set due date to Tomorrow (${tomorrow})`}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-lavender-tint/80 text-lavender-dark hover:bg-[#DDD3FB] transition-colors"
+                      >
+                        Tomorrow
+                      </button>
+                    )}
+                    {t.status !== 'done' && (
+                      <label
+                        title="Pick a specific due date"
+                        onClick={(e) => {
+                          const input = e.currentTarget.querySelector('input');
+                          try {
+                            input?.showPicker?.();
+                          } catch {
+                            /* fallback to native input click */
+                          }
+                        }}
+                        className="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark transition-colors cursor-pointer"
+                      >
+                        <Calendar size={11} />
+                        <span>Pick date</span>
+                        <input
+                          type="date"
+                          value={t.due_date || ''}
+                          onChange={(e) => {
+                            if (e.target.value) void rescheduleTask(t, e.target.value);
+                          }}
+                          aria-label={`Pick due date for ${t.title}`}
+                          className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                        />
+                      </label>
+                    )}
+                    <button
+                      onClick={() => {
+                        setCollapsedSubtasks((prev) => {
+                          if (!prev[t.id]) return prev;
+                          const next = { ...prev, [t.id]: false };
+                          saveCollapsedSubtasks(next);
+                          return next;
+                        });
+                        setSubtaskText((p) => ({ ...p, [t.id]: p[t.id] ?? '' }));
+                        setSubtaskFocusTick((p) => ({ ...p, [t.id]: (p[t.id] || 0) + 1 }));
+                      }}
+                      className="px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap bg-canvas-alt text-ink-secondary hover:bg-lavender-tint ml-auto"
+                    >
+                      + Subtask
+                    </button>
                   </div>
                 </div>
               );

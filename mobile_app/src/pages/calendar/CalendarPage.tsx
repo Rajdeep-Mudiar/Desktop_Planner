@@ -324,7 +324,18 @@ export default function CalendarPage() {
     }
   };
 
+  // Inline day selection on mobile (shows agenda card right beneath month grid)
+  const [inlineDate, setInlineDate] = useState<string>(() => todayStr());
+
   const today = todayStr();
+  const inlineDayEvents = useMemo(
+    () => events.filter((e) => e.start_at.slice(0, 10) === inlineDate),
+    [events, inlineDate],
+  );
+  const inlineDayTasks = useMemo(
+    () => tasks.filter((t) => t.due_date === inlineDate),
+    [tasks, inlineDate],
+  );
   const selectedDayEvents = useMemo(
     () => (selectedDate ? events.filter((e) => e.start_at.slice(0, 10) === selectedDate) : []),
     [events, selectedDate],
@@ -340,11 +351,16 @@ export default function CalendarPage() {
     return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   }, [selectedDate]);
 
+  const formattedInlineDate = useMemo(() => {
+    const [y, m, d] = inlineDate.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  }, [inlineDate]);
+
   return (
-    <div className="space-y-5 max-w-[1440px] mx-auto">
+    <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Calendar"
-        subtitle="Click any date to view, add, edit, complete, or delete events and tasks"
+        subtitle="Events & tasks"
         actions={
           <>
             <div className="flex bg-canvas-alt p-1 rounded-full">
@@ -354,7 +370,7 @@ export default function CalendarPage() {
                 </button>
               ))}
             </div>
-            <button onClick={() => openNewEvent(today)} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
+            <button onClick={() => openNewEvent(inlineDate || today)} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
               <Plus size={16} /> New Event
             </button>
           </>
@@ -362,92 +378,202 @@ export default function CalendarPage() {
       />
 
       {view === 'month' && (
-        <div className="clay-card p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-[18px] font-extrabold text-ink">
-              {cursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
-            </h2>
-            <div className="flex items-center gap-2">
-              <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center hover:bg-lavender-tint transition-colors" aria-label="Previous month"><ChevronLeft size={16} /></button>
-              <button onClick={() => { const d = new Date(); setCursor(new Date(d.getFullYear(), d.getMonth(), 1)); }} className="clay-btn-secondary px-3 py-1 text-[12px] font-bold">Today</button>
-              <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center hover:bg-lavender-tint transition-colors" aria-label="Next month"><ChevronRight size={16} /></button>
+        <>
+          <div className="clay-card p-3.5 sm:p-5">
+            <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
+              <h2 className="text-[16.5px] sm:text-[18px] font-extrabold text-ink truncate">
+                {cursor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+              </h2>
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center hover:bg-lavender-tint transition-colors" aria-label="Previous month"><ChevronLeft size={16} /></button>
+                <button onClick={() => { const d = new Date(); setCursor(new Date(d.getFullYear(), d.getMonth(), 1)); setInlineDate(today); }} className="clay-btn-secondary px-3 py-1 text-[12px] font-bold">Today</button>
+                <button onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))} className="w-8 h-8 rounded-full bg-canvas-alt flex items-center justify-center hover:bg-lavender-tint transition-colors" aria-label="Next month"><ChevronRight size={16} /></button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-1.5 sm:mb-2 text-center text-[11px] sm:text-[11.5px] font-extrabold text-ink-muted">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                <div key={d}>
+                  <span className="sm:hidden">{d.slice(0, 2)}</span>
+                  <span className="hidden sm:inline">{d}</span>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1 sm:gap-2">
+              {monthGrid.map((c, i) => {
+                const dayEvents = c.iso ? events.filter((e) => e.start_at.slice(0, 10) === c.iso) : [];
+                const dayTasks = c.iso ? tasks.filter((t) => t.due_date === c.iso) : [];
+                const combinedCount = dayEvents.length + dayTasks.length;
+                const dotItems = [
+                  ...dayEvents.map((ev) => PASTEL_STYLES[ev.color || 'sky'].accent),
+                  ...dayTasks.map((t) => (t.status === 'done' ? '#3DA56D' : '#E07A57')),
+                ];
+                const shownDots = dotItems.slice(0, 3);
+                const extraDots = Math.max(0, dotItems.length - 3);
+                const shownEvents = dayEvents.slice(0, 2);
+                const shownTasks = dayTasks.slice(0, Math.max(0, 3 - shownEvents.length));
+                const hiddenCount = combinedCount - shownEvents.length - shownTasks.length;
+                const isToday = c.iso === today;
+                const isSelected = c.iso === inlineDate;
+                return (
+                  <div
+                    key={i}
+                    onClick={() => {
+                      if (!c.inMonth) return;
+                      setInlineDate(c.iso);
+                      if (window.innerWidth >= 640) setSelectedDate(c.iso);
+                    }}
+                    role={c.inMonth ? 'button' : undefined}
+                    tabIndex={c.inMonth ? 0 : undefined}
+                    onKeyDown={(e) => {
+                      if (c.inMonth && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setInlineDate(c.iso);
+                        if (window.innerWidth >= 640) setSelectedDate(c.iso);
+                      }
+                    }}
+                    className={`min-h-[50px] sm:min-h-[98px] rounded-[12px] sm:rounded-[14px] p-1.5 sm:p-2 transition-all flex flex-col items-center sm:items-stretch justify-between sm:justify-start ${
+                      !c.inMonth
+                        ? 'bg-canvas-alt/20'
+                        : isToday
+                        ? 'bg-lavender-tint ring-2 ring-[#6B52D6]/65 cursor-pointer hover:bg-[#E7DFFC]'
+                        : isSelected
+                        ? 'bg-[#EFEAFD]/80 ring-2 ring-[#6B52D6]/40 cursor-pointer sm:bg-[#F8F3EE]/80 sm:ring-0'
+                        : 'bg-[#F8F3EE]/80 cursor-pointer hover:bg-lavender-tint/55 sm:hover:-translate-y-0.5'
+                    }`}
+                  >
+                    {c.inMonth && (
+                      <>
+                        <div className="flex items-center justify-center sm:justify-between w-full sm:mb-1">
+                          <span className={`text-[12px] font-extrabold inline-flex w-6 h-6 items-center justify-center rounded-full ${isToday ? 'bg-[#6B52D6] text-white' : isSelected ? 'text-[#4832A8] sm:text-ink-secondary' : 'text-ink-secondary'}`}>
+                            {c.day}
+                          </span>
+                          {combinedCount > 0 && (
+                            <span className="hidden sm:inline text-[10px] font-extrabold text-ink-muted">{combinedCount}</span>
+                          )}
+                        </div>
+
+                        {/* Mobile: crisp colored indicator dots (max 3 + +N) */}
+                        <div className="flex sm:hidden items-center justify-center gap-1 min-h-[10px] mt-0.5">
+                          {shownDots.map((color, idx) => (
+                            <span
+                              key={idx}
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: color }}
+                            />
+                          ))}
+                          {extraDots > 0 && (
+                            <span className="text-[8.5px] font-extrabold text-[#5B43C4] leading-none">+{extraDots}</span>
+                          )}
+                        </div>
+
+                        {/* Desktop: full text event & task pills */}
+                        <div className="hidden sm:block space-y-1">
+                          {shownEvents.map((ev) => {
+                            const st = PASTEL_STYLES[ev.color || 'sky'];
+                            return (
+                              <div key={ev.id} className="px-1.5 py-0.5 rounded-[6px] text-[10.5px] font-bold truncate" style={{ background: st.mid, color: st.text }}>
+                                {ev.title}
+                              </div>
+                            );
+                          })}
+                          {shownTasks.map((t) => (
+                            <div
+                              key={t.id}
+                              className={`px-1.5 py-0.5 rounded-[6px] text-[10.5px] font-bold truncate ${
+                                t.status === 'done'
+                                  ? 'bg-mint-tint text-mint-dark line-through opacity-75'
+                                  : 'bg-peach-tint text-peach-dark'
+                              }`}
+                            >
+                              • {t.title}
+                            </div>
+                          ))}
+                          {hiddenCount > 0 && (
+                            <div className="text-[10px] font-extrabold text-[#5B43C4] pl-1">+{hiddenCount} more</div>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-2 mb-2 text-center text-[11.5px] font-extrabold text-ink-muted">
-            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d}>{d}</div>)}
-          </div>
-          <div className="grid grid-cols-7 gap-2">
-            {monthGrid.map((c, i) => {
-              const dayEvents = c.iso ? events.filter((e) => e.start_at.slice(0, 10) === c.iso) : [];
-              const dayTasks = c.iso ? tasks.filter((t) => t.due_date === c.iso) : [];
-              const combinedCount = dayEvents.length + dayTasks.length;
-              const shownEvents = dayEvents.slice(0, 2);
-              const shownTasks = dayTasks.slice(0, Math.max(0, 3 - shownEvents.length));
-              const hiddenCount = combinedCount - shownEvents.length - shownTasks.length;
-              const isToday = c.iso === today;
-              return (
-                <div
-                  key={i}
-                  onClick={() => c.inMonth && setSelectedDate(c.iso)}
-                  role={c.inMonth ? 'button' : undefined}
-                  tabIndex={c.inMonth ? 0 : undefined}
-                  onKeyDown={(e) => {
-                    if (c.inMonth && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      setSelectedDate(c.iso);
-                    }
-                  }}
-                  className={`min-h-[98px] rounded-[14px] p-2 transition-all ${
-                    !c.inMonth
-                      ? 'bg-canvas-alt/25'
-                      : isToday
-                      ? 'bg-lavender-tint ring-2 ring-[#6B52D6]/60 cursor-pointer hover:bg-[#E7DFFC]'
-                      : 'bg-[#F8F3EE]/80 cursor-pointer hover:bg-lavender-tint/55 hover:-translate-y-0.5'
-                  }`}
-                >
-                  {c.inMonth && (
-                    <>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className={`text-[12px] font-extrabold inline-flex w-6 h-6 items-center justify-center rounded-full ${isToday ? 'bg-[#6B52D6] text-white' : 'text-ink-secondary'}`}>
-                          {c.day}
-                        </span>
-                        {combinedCount > 0 && (
-                          <span className="text-[10px] font-extrabold text-ink-muted">{combinedCount}</span>
-                        )}
+          {/* Mobile Selected Day Agenda Card beneath Month Grid */}
+          <div className="sm:hidden clay-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-[15px] font-extrabold text-ink truncate">
+                  {inlineDate === today ? `Today · ${formattedInlineDate}` : formattedInlineDate}
+                </h3>
+                <p className="text-[11.5px] font-semibold text-ink-muted">
+                  {inlineDayEvents.length} {inlineDayEvents.length === 1 ? 'event' : 'events'} · {inlineDayTasks.length} {inlineDayTasks.length === 1 ? 'task' : 'tasks'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(inlineDate)}
+                className="clay-btn-primary px-3 py-1.5 text-[12px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+              >
+                <Plus size={13} /> Add for {formattedInlineDate.split(',')[1]?.trim() || 'Day'}
+              </button>
+            </div>
+
+            {inlineDayEvents.length === 0 && inlineDayTasks.length === 0 ? (
+              <p className="text-[12.5px] font-semibold text-ink-muted py-3 text-center bg-canvas-alt/50 rounded-[14px]">
+                Nothing scheduled for this day.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {inlineDayEvents.map((ev) => {
+                  const st = PASTEL_STYLES[ev.color || 'sky'];
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      onClick={() => openEditEvent(ev)}
+                      className="w-full text-left flex items-center gap-2.5 p-2.5 rounded-[14px] bg-canvas-alt/60 hover:bg-lavender-tint/50 transition-colors"
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: st.accent }} />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] font-extrabold text-ink truncate">{ev.title}</div>
+                        <div className="text-[11px] font-semibold text-ink-muted">
+                          {ev.all_day ? 'All day' : ev.start_at.slice(11, 16)}{ev.location ? ` · ${ev.location}` : ''}
+                        </div>
                       </div>
-                      <div className="space-y-1">
-                        {shownEvents.map((ev) => {
-                          const st = PASTEL_STYLES[ev.color || 'sky'];
-                          return (
-                            <div key={ev.id} className="px-1.5 py-0.5 rounded-[6px] text-[10.5px] font-bold truncate" style={{ background: st.mid, color: st.text }}>
-                              {ev.title}
-                            </div>
-                          );
-                        })}
-                        {shownTasks.map((t) => (
-                          <div
-                            key={t.id}
-                            className={`px-1.5 py-0.5 rounded-[6px] text-[10.5px] font-bold truncate ${
-                              t.status === 'done'
-                                ? 'bg-mint-tint text-mint-dark line-through opacity-75'
-                                : 'bg-peach-tint text-peach-dark'
-                            }`}
-                          >
-                            • {t.title}
-                          </div>
-                        ))}
-                        {hiddenCount > 0 && (
-                          <div className="text-[10px] font-extrabold text-[#5B43C4] pl-1">+{hiddenCount} more</div>
-                        )}
+                      <StatusPill color={ev.color || 'sky'}>{ev.calendar_type}</StatusPill>
+                    </button>
+                  );
+                })}
+                {inlineDayTasks.map((t) => (
+                  <div key={t.id} className="flex items-center gap-2.5 p-2.5 rounded-[14px] bg-canvas-alt/60">
+                    <button
+                      type="button"
+                      onClick={() => void toggleTaskDone(t)}
+                      aria-label="Toggle task complete"
+                      className="shrink-0"
+                    >
+                      {t.status === 'done' ? <CheckCircle2 size={18} className="text-[#3DA56D]" /> : <Circle size={18} className="text-ink-muted" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditTask(t)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className={`text-[13px] font-extrabold truncate ${t.status === 'done' ? 'line-through text-ink-muted' : 'text-ink'}`}>{t.title}</div>
+                      <div className="text-[11px] font-semibold text-ink-muted">
+                        {t.category}{t.due_time ? ` · ${t.due_time}` : ''}{formatEstimate(t.estimated_minutes) ? ` · ~${formatEstimate(t.estimated_minutes)}` : ''}
                       </div>
-                    </>
-                  )}
-                </div>
-              );
-            })}
+                    </button>
+                    <StatusPill color={t.status === 'done' ? 'mint' : 'peach'}>{t.priority}</StatusPill>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
+        </>
       )}
 
       {view === 'agenda' && (

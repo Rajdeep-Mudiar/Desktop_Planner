@@ -153,37 +153,85 @@ export default function HealthPage() {
   };
 
   const waterPct = data ? Math.min(100, Math.round((data.water_today_ml / Math.max(1, data.water_target_ml)) * 100)) : 0;
+  const waterBadge =
+    (data?.water_today_ml ?? 0) <= 0
+      ? { label: 'Not started', color: 'lavender' as PastelColor }
+      : waterPct >= 100
+        ? { label: 'Goal reached!', color: 'mint' as PastelColor }
+        : { label: 'Hydrating', color: 'sky' as PastelColor };
+
+  const sleepDurationMin = (() => {
+    const [bh, bm] = bedtime.split(':').map(Number);
+    const [wh, wm] = wakeTime.split(':').map(Number);
+    if ([bh, bm, wh, wm].some((n) => Number.isNaN(n))) return 0;
+    let diff = wh * 60 + wm - (bh * 60 + bm);
+    if (diff <= 0) diff += 24 * 60;
+    return diff;
+  })();
+  const sleepDurationLabel = `${Math.floor(sleepDurationMin / 60)}h ${sleepDurationMin % 60}m`;
+
+  const undoLastWater = async () => {
+    const latest = data?.water_logs?.[0];
+    if (!latest) return;
+    try {
+      await api('delete_water_log', { id: latest.id });
+      toast(`Undid +${latest.amount_ml} ml`);
+      await loadHealth();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
+  const resetTodayWater = async () => {
+    const logs = data?.water_logs ?? [];
+    if (logs.length === 0) return;
+    try {
+      for (const w of logs) {
+        await api('delete_water_log', { id: w.id });
+      }
+      toast('Water log cleared for today');
+      await loadHealth();
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    } catch (err) {
+      toast(String(err), 'error');
+    }
+  };
+
   const sleepChart = (data?.sleep_logs ?? []).slice().reverse().map((s) => ({ day: s.log_date.slice(5), hrs: Number((s.duration_minutes / 60).toFixed(1)) }));
 
   return (
-    <div className="space-y-5 max-w-[1440px] mx-auto">
+    <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Health & Wellness"
         subtitle="Personal daily tracking for hydration, sleep, movement, weight & custom trackers (not medical advice)"
         actions={
-          <button onClick={() => setMetricModal(true)} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
+          <button
+            onClick={() => setMetricModal(true)}
+            className="clay-btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2 text-[13px] font-bold w-full sm:w-auto"
+          >
             <Plus size={16} /> Add Custom Tracker
           </button>
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4">
         {/* Water Tracker */}
-        <section className="clay-card p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
+        <section className="clay-card p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
               <SquircleIcon icon={Droplets} color="sky" size="lg" />
-              <div>
-                <h2 className="text-[16.5px] font-extrabold text-ink">Water Intake</h2>
-                <div className="text-[12.5px] text-ink-muted flex items-center gap-2">
-                  <span>{data?.water_today_ml ?? 0} / {data?.water_target_ml ?? 2500} ml ({waterPct}%)</span>
-                  <button onClick={() => setEditWaterTarget((v) => !v)} className="text-[#6B52D6] font-bold text-[11px] hover:underline">
+              <div className="min-w-0">
+                <h2 className="text-[16px] sm:text-[16.5px] font-extrabold text-ink">Water Intake</h2>
+                <div className="text-[12.5px] text-ink-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="tabular-nums whitespace-nowrap">{data?.water_today_ml ?? 0} / {data?.water_target_ml ?? 2500} ml ({waterPct}%)</span>
+                  <button onClick={() => setEditWaterTarget((v) => !v)} className="text-[#6B52D6] font-bold text-[11px] hover:underline whitespace-nowrap">
                     {editWaterTarget ? 'Close' : 'Edit target'}
                   </button>
                 </div>
               </div>
             </div>
-            <StatusPill color={waterPct >= 100 ? 'mint' : 'sky'}>{waterPct >= 100 ? 'Goal Hit!' : 'Hydrating'}</StatusPill>
+            <StatusPill color={waterBadge.color} className="shrink-0 whitespace-nowrap">{waterBadge.label}</StatusPill>
           </div>
           {editWaterTarget && (
             <form
@@ -196,63 +244,150 @@ export default function HealthPage() {
                 await loadHealth();
               }}
             >
-              <input type="number" min={250} step={50} value={waterTargetInput} onChange={(e) => setWaterTargetInput(e.target.value)} className="clay-input flex-1 px-3 py-1.5 text-[13px]" placeholder="Daily target (ml)" />
-              <button type="submit" className="clay-btn-primary px-3.5 py-1.5 text-[12px] font-bold">Save Target</button>
+              <input type="number" min={250} step={50} value={waterTargetInput} onChange={(e) => setWaterTargetInput(e.target.value)} className="clay-input flex-1 min-w-0 px-3 py-1.5 text-[13px]" placeholder="Daily target (ml)" />
+              <button type="submit" className="clay-btn-primary px-3.5 py-1.5 text-[12px] font-bold whitespace-nowrap">Save Target</button>
             </form>
           )}
-          <PastelBar value={waterPct} color="sky" height={12} />
-          <div className="mobile-scroll-pills">
-            {[250, 500, 750].map((ml) => (
-              <button key={ml} onClick={() => addWater(ml)} className="clay-btn-secondary px-3.5 py-2 text-[12.5px] font-bold">
-                + {ml} ml
+          <PastelBar value={waterPct} color={waterPct >= 100 ? 'mint' : 'sky'} height={11} />
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-2">
+              {[250, 500, 750].map((ml) => (
+                <button
+                  key={ml}
+                  type="button"
+                  onClick={() => addWater(ml)}
+                  className="clay-btn-secondary py-2 px-2 text-[12.5px] font-bold text-center whitespace-nowrap"
+                >
+                  + {ml} ml
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 w-full">
+              <div className="relative flex-1 min-w-0">
+                <input
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  value={customWater}
+                  onChange={(e) => setCustomWater(e.target.value)}
+                  aria-label="Custom water amount in ml"
+                  className="clay-input w-full h-10 pl-3 pr-9 text-[13px] font-semibold tabular-nums"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11.5px] font-bold text-ink-muted">
+                  ml
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => addWater(parseInt(customWater || '250', 10))}
+                className="clay-btn-primary h-10 px-5 text-[12.5px] font-bold shrink-0 whitespace-nowrap"
+              >
+                Add
               </button>
-            ))}
-            <div className="flex gap-1.5 ml-auto">
-              <input value={customWater} onChange={(e) => setCustomWater(e.target.value)} className="clay-input w-20 px-2.5 py-1.5 text-[13px] tabular-nums" />
-              <button onClick={() => addWater(parseInt(customWater || '250', 10))} className="clay-btn-primary px-3 py-1.5 text-[12px] font-bold">Add</button>
             </div>
           </div>
-          <div className="space-y-1.5 max-h-36 overflow-y-auto">
-            {(data?.water_logs ?? []).map((w) => (
-              <div key={w.id} className="flex items-center justify-between px-3 py-1.5 rounded-[10px] bg-canvas-alt/65 text-[12.5px] font-bold">
-                <span>+{w.amount_ml} ml</span>
-                <button onClick={async () => { await api('delete_water_log', { id: w.id }); await loadHealth(); }} className="text-ink-muted hover:text-[#A32D27]" aria-label="Remove water entry">
-                  <Trash2 size={13} />
-                </button>
+          {(data?.water_logs ?? []).length > 0 && (
+            <div className="space-y-2 pt-0.5">
+              <div className="flex items-center justify-between text-[11.5px] font-bold text-ink-muted">
+                <span>Today&apos;s logs ({data?.water_logs.length})</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void undoLastWater()}
+                    className="px-2.5 py-1 rounded-full bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark text-[11px] font-bold transition-colors whitespace-nowrap"
+                  >
+                    − Undo last
+                  </button>
+                  {(data?.water_logs ?? []).length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => void resetTodayWater()}
+                      className="px-2 py-1 rounded-full text-ink-muted hover:text-[#A32D27] text-[11px] font-bold transition-colors whitespace-nowrap"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
               </div>
-            ))}
-          </div>
+              <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                {(data?.water_logs ?? []).map((w) => (
+                  <div key={w.id} className="flex items-center justify-between px-3 py-1.5 rounded-[10px] bg-canvas-alt/65 text-[12.5px] font-bold">
+                    <span className="tabular-nums">+{w.amount_ml} ml</span>
+                    <button onClick={async () => { await api('delete_water_log', { id: w.id }); await loadHealth(); }} className="text-ink-muted hover:text-[#A32D27]" aria-label="Remove water entry">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Sleep Tracker */}
-        <section className="clay-card p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <SquircleIcon icon={Moon} color="lavender" size="lg" />
-            <div>
-              <h2 className="text-[16.5px] font-extrabold text-ink">Sleep Log</h2>
-              <p className="text-[12.5px] text-ink-muted">Track bedtime, wake-up time, quality & notes</p>
+        <section className="clay-card p-4 sm:p-5 space-y-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <SquircleIcon icon={Moon} color="lavender" size="lg" />
+              <div className="min-w-0">
+                <h2 className="text-[16px] sm:text-[16.5px] font-extrabold text-ink">Sleep Log</h2>
+                <p className="text-[12px] sm:text-[12.5px] text-ink-muted">Track bedtime, wake-up time, quality & notes</p>
+              </div>
             </div>
+            <StatusPill color="lavender" className="shrink-0 whitespace-nowrap tabular-nums">{sleepDurationLabel}</StatusPill>
           </div>
-          <form onSubmit={saveSleep} className="space-y-2.5">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
+          <form onSubmit={saveSleep} className="space-y-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-bold text-ink-muted mb-1">Bedtime</label>
-                <input type="time" value={bedtime} onChange={(e) => setBedtime(e.target.value)} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+                <input type="time" value={bedtime} onChange={(e) => setBedtime(e.target.value)} className="clay-input w-full h-10 px-2.5 text-[13px] tabular-nums" />
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-ink-muted mb-1">Wake Time</label>
-                <input type="time" value={wakeTime} onChange={(e) => setWakeTime(e.target.value)} className="clay-input w-full px-2.5 py-2 text-[13px]" />
+                <input type="time" value={wakeTime} onChange={(e) => setWakeTime(e.target.value)} className="clay-input w-full h-10 px-2.5 text-[13px] tabular-nums" />
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-ink-muted mb-1">Quality ({sleepQuality}/5)</label>
-                <input type="range" min={1} max={5} value={sleepQuality} onChange={(e) => setSleepQuality(Number(e.target.value))} className="w-full accent-[#6B52D6]" />
-              </div>
-              <button type="submit" className="clay-btn-primary py-2 text-[12.5px] font-bold">Save</button>
             </div>
-            <input value={sleepNote} onChange={(e) => setSleepNote(e.target.value)} placeholder="Sleep note (optional, e.g., woke up rested)" className="clay-input w-full px-3 py-1.5 text-[12.5px]" />
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11.5px] font-bold">
+                <span className="text-ink-muted">Sleep Quality</span>
+                <span className="text-lavender-dark tabular-nums">{sleepQuality} / 5</span>
+              </div>
+              <input
+                type="range"
+                min={1}
+                max={5}
+                step={1}
+                value={sleepQuality}
+                onChange={(e) => setSleepQuality(Number(e.target.value))}
+                className="w-full accent-[#6B52D6] cursor-pointer"
+                aria-label="Sleep quality"
+              />
+              <div className="flex items-center justify-between px-0.5 text-[10.5px] font-bold text-ink-muted">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setSleepQuality(n)}
+                    className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors ${
+                      sleepQuality === n ? 'bg-lavender-tint text-lavender-dark' : 'hover:text-ink'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <input
+              value={sleepNote}
+              onChange={(e) => setSleepNote(e.target.value)}
+              placeholder="Sleep note (optional, e.g., woke up rested)"
+              className="clay-input w-full h-10 px-3 text-[12.5px]"
+            />
+            <button type="submit" className="clay-btn-primary w-full sm:w-auto sm:px-6 h-10 text-[13px] font-bold">
+              Save Sleep Log
+            </button>
           </form>
           {sleepChart.length > 0 && (
-            <div className="h-[150px]">
+            <div className="h-[140px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={sleepChart}>
                   <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#6B6284' }} axisLine={false} tickLine={false} />
@@ -266,19 +401,19 @@ export default function HealthPage() {
         </section>
 
         {/* Fitness */}
-        <section className="clay-card p-5 space-y-4">
+        <section className="clay-card p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-3">
             <SquircleIcon icon={Dumbbell} color="peach" size="lg" />
             <div>
-              <h2 className="text-[16.5px] font-extrabold text-ink">Exercise & Movement</h2>
-              <p className="text-[12.5px] text-ink-muted">Log workouts, intensity, duration & estimated calories</p>
+              <h2 className="text-[16px] sm:text-[16.5px] font-extrabold text-ink">Exercise & Movement</h2>
+              <p className="text-[12px] sm:text-[12.5px] text-ink-muted">Log workouts, intensity, duration & estimated calories</p>
             </div>
           </div>
           <form onSubmit={saveWorkout} className="space-y-2.5">
             <div className="flex gap-2">
-              <input required value={workoutType} onChange={(e) => setWorkoutType(e.target.value)} placeholder="e.g., Running, Strength, Yoga" className="clay-input flex-1 px-3 py-2 text-[13px]" />
-              <input type="number" min={1} value={workoutMin} onChange={(e) => setWorkoutMin(e.target.value)} className="clay-input w-20 px-2.5 py-2 text-[13px]" placeholder="Min" />
-              <button type="submit" className="clay-btn-primary inline-flex items-center gap-1 px-3.5 py-2 text-[12.5px] font-bold"><Plus size={14} /> Log</button>
+              <input required value={workoutType} onChange={(e) => setWorkoutType(e.target.value)} placeholder="e.g., Running, Strength, Yoga" className="clay-input flex-1 min-w-0 h-10 px-3 text-[13px]" />
+              <input type="number" min={1} value={workoutMin} onChange={(e) => setWorkoutMin(e.target.value)} className="clay-input w-[68px] h-10 px-2 text-[13px] text-center tabular-nums shrink-0" placeholder="Min" />
+              <button type="submit" className="clay-btn-primary inline-flex items-center gap-1 h-10 px-3.5 text-[12.5px] font-bold shrink-0 whitespace-nowrap"><Plus size={14} /> Log</button>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <select value={workoutIntensity} onChange={(e) => setWorkoutIntensity(e.target.value)} className="clay-input px-3 py-1.5 text-[12.5px]">

@@ -418,9 +418,9 @@ export default function GoalsPage() {
           title="Goals & Goal Mountain"
           subtitle={`Multi-year vision planning — viewing ${year}`}
           actions={
-            <>
+            <div className="flex items-center justify-between gap-2 w-full sm:w-auto">
               {/* Shared-element sliding white pill year switcher */}
-              <div className="relative flex items-center gap-0.5 bg-canvas-alt p-1 rounded-full">
+              <div className="relative flex items-center gap-0.5 bg-canvas-alt p-1 rounded-full overflow-x-auto max-w-full" style={{ scrollbarWidth: 'none' }}>
                 {YEARS.map((y) => {
                   const active = year === y;
                   return (
@@ -431,7 +431,7 @@ export default function GoalsPage() {
                         setYear(y);
                         setPinPopoverOpen(false);
                       }}
-                      className={`relative px-3.5 py-1 rounded-full text-[12px] font-extrabold transition-colors z-10 ${
+                      className={`relative px-3 sm:px-3.5 py-1 rounded-full text-[12px] font-extrabold whitespace-nowrap transition-colors z-10 ${
                         active ? 'text-[#5B43C4]' : 'text-ink-muted hover:text-ink'
                       }`}
                     >
@@ -453,32 +453,32 @@ export default function GoalsPage() {
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.96 }}
                 onClick={openCreate}
-                className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold"
+                className="clay-btn-primary inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-[12.5px] sm:text-[13px] font-bold whitespace-nowrap shrink-0"
               >
                 <Plus size={16} /> New Goal
               </motion.button>
-            </>
+            </div>
           }
         />
 
         {/* Interactive Goal Mountain Diorama */}
-        <section className="clay-card p-5 overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
-            <div className="flex items-center gap-2.5">
+        <section className="clay-card p-3.5 sm:p-5 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <SquircleIcon icon={Mountain} color="mint" size="md" />
-              <div>
-                <h2 className="text-[16px] font-extrabold text-ink">
-                  {previewMode ? 'Preview Climb' : selected ? selected.title : `${year} Overall Climb`}
+              <div className="min-w-0">
+                <h2 className="text-[15.5px] sm:text-[16px] font-extrabold text-ink truncate">
+                  {previewMode ? 'Preview Climb' : `${year} Goal Mountain`}
                 </h2>
-                <p className="text-[12px] text-ink-muted">
+                <p className="text-[11.5px] sm:text-[12px] text-ink-muted leading-snug">
                   {previewMode
                     ? `Scrubbing trail preview (${Math.round(previewValue)}%) — live progress untouched`
-                    : `Hover checkpoints to inspect goals · click the explorer pin for stats (${activeProgress}%)`}
+                    : `Tap checkpoints to inspect milestones · tap the pin for stats (${activeProgress}%)`}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
               {activeProgress >= 100 && (
                 <StatusPill color="butter">
                   <Sparkles size={13} /> Summit Unlocked!
@@ -489,7 +489,7 @@ export default function GoalsPage() {
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.96 }}
                 onClick={togglePreviewClimb}
-                className={`px-3 py-1.5 rounded-full text-[12px] font-bold inline-flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-[12px] font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors ml-auto sm:ml-0 ${
                   previewMode ? 'bg-[#6C5CE7] text-white' : 'clay-btn-secondary text-ink-secondary'
                 }`}
                 title="Scrub 0%–100% to preview the trail climb and tune checkpoints"
@@ -569,7 +569,7 @@ export default function GoalsPage() {
                   src="/assets/goal-mountain.jpg"
                   alt="Pastel 3D Goal Mountain"
                   draggable={false}
-                  className="w-full h-full object-contain pointer-events-none"
+                  className="w-full h-full object-cover pointer-events-none"
                 />
 
                 {/* Campfire Smoke Puffs near Basecamp Tents */}
@@ -921,16 +921,11 @@ export default function GoalsPage() {
                       selectedId === g.id ? 'ring-2 ring-[#6C5CE7]/65' : ''
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3 mb-2">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-[15px] font-extrabold text-ink">{g.title}</h3>
-                          <StatusPill color={g.color || 'lavender'}>{g.category}</StatusPill>
-                          <StatusPill color={g.status === 'completed' ? 'mint' : 'sky'}>{g.horizon}</StatusPill>
-                        </div>
-                        {g.description && <p className="text-[12.5px] text-ink-secondary mt-1">{g.description}</p>}
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-[15px] font-extrabold text-ink leading-snug break-words">{g.title}</h3>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-0.5 shrink-0 -mr-1">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -953,6 +948,11 @@ export default function GoalsPage() {
                         </button>
                       </div>
                     </div>
+                    <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                      <StatusPill color={g.color || 'lavender'}>{g.category}</StatusPill>
+                      <StatusPill color={g.status === 'completed' ? 'mint' : 'sky'}>{g.horizon}</StatusPill>
+                    </div>
+                    {g.description && <p className="text-[12.5px] text-ink-secondary mb-2.5 leading-relaxed">{g.description}</p>}
                     <div className="flex items-center gap-3">
                       <div className="flex-1">
                         <PastelBar value={g.progress} color={g.color || 'lavender'} height={9} />
@@ -978,19 +978,23 @@ export default function GoalsPage() {
                     exit={reducedMotion ? undefined : { opacity: 0, x: -8 }}
                     transition={{ duration: 0.2 }}
                   >
-                    <p className="text-[12px] text-ink-muted mb-4">{selected.title}</p>
-                    <form onSubmit={addMilestone} className="flex gap-2 mb-4">
+                    <p className="text-[12px] font-semibold text-ink-muted mb-3.5 tabular-nums">
+                      {selected.milestones.length === 0
+                        ? 'No milestone steps yet'
+                        : `${selected.milestones.filter((m) => m.completed).length} of ${selected.milestones.length} completed`}
+                    </p>
+                    <form onSubmit={addMilestone} className="flex items-center gap-2 mb-4">
                       <input
                         value={milestoneTitle}
                         onChange={(e) => setMilestoneTitle(e.target.value)}
                         placeholder="Add milestone step..."
-                        className="clay-input flex-1 px-3 py-2 text-[13px]"
+                        className="clay-input flex-1 min-w-0 h-10 px-3.5 text-[13px] rounded-[14px]"
                       />
                       <motion.button
                         type="submit"
                         whileHover={{ scale: 1.03 }}
                         whileTap={{ scale: 0.96 }}
-                        className="clay-btn-primary px-3.5 py-2 text-[12.5px] font-bold"
+                        className="clay-btn-primary h-10 px-4 text-[12.5px] font-bold rounded-[14px] shrink-0"
                       >
                         Add
                       </motion.button>

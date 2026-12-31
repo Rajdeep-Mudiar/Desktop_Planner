@@ -4,6 +4,9 @@ import {
   Bell,
   BellOff,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Maximize2,
   Minimize2,
   Pause,
@@ -114,6 +117,7 @@ export default function FocusPage() {
 
   const [distractionInput, setDistractionInput] = useState('');
   const [distractions, setDistractions] = useState<DistractionChip[]>([]);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const [taskId, setTaskId] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -155,7 +159,10 @@ export default function FocusPage() {
       plannedMinutes?: number | null;
     } | null;
     if (!st) return;
-    if (st.taskId) setTaskId(st.taskId);
+    if (st.taskId) {
+      setTaskId(st.taskId);
+      setDetailsOpen(true);
+    }
     if (st.subtaskTitle) setSubtaskTitle(st.subtaskTitle);
     if (st.plannedMinutes && st.plannedMinutes > 0) {
       const clamped = Math.max(1, Math.min(180, Math.round(st.plannedMinutes)));
@@ -358,13 +365,13 @@ export default function FocusPage() {
         title="Focus Mode"
         subtitle="Distraction-minimized Pomodoro & deep-work timer persisted locally"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-nowrap">
             <button
               type="button"
               onClick={() => setSoundEnabled((v) => !v)}
               title={soundEnabled ? 'Mute completion chime' : 'Unmute completion chime'}
               aria-label={soundEnabled ? 'Mute completion chime' : 'Unmute completion chime'}
-              className={`w-9 h-9 rounded-full clay-btn-secondary flex items-center justify-center ${
+              className={`w-9 h-9 rounded-full clay-btn-secondary flex items-center justify-center shrink-0 ${
                 soundEnabled ? 'text-lavender-dark' : 'text-ink-muted'
               }`}
             >
@@ -375,7 +382,7 @@ export default function FocusPage() {
               onClick={() => setNotifyEnabled((v) => !v)}
               title={notifyEnabled ? 'Desktop notifications enabled' : 'Desktop notifications disabled'}
               aria-label={notifyEnabled ? 'Disable desktop notifications' : 'Enable desktop notifications'}
-              className={`w-9 h-9 rounded-full clay-btn-secondary flex items-center justify-center ${
+              className={`w-9 h-9 rounded-full clay-btn-secondary flex items-center justify-center shrink-0 ${
                 notifyEnabled ? 'text-lavender-dark' : 'text-ink-muted'
               }`}
             >
@@ -384,56 +391,55 @@ export default function FocusPage() {
             <button
               type="button"
               onClick={toggleFull}
-              className="clay-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-bold"
+              className="clay-btn-secondary inline-flex items-center gap-1.5 px-3.5 h-9 text-[12.5px] font-bold whitespace-nowrap shrink-0"
             >
-              {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen ? 'Exit' : 'Fullscreen'}
             </button>
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         {/* Timer Card */}
-        <div className="clay-card p-7 lg:col-span-2 flex flex-col items-center text-center">
-          <div className="flex flex-wrap justify-center items-center gap-2 mb-6">
+        <div className="clay-card p-5 sm:p-7 lg:col-span-2 flex flex-col items-center text-center">
+          <div className="mobile-scroll-pills sm:justify-center w-full mb-3 sm:mb-5">
             {MODES.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => selectMode(m)}
-                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold ${
+                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold whitespace-nowrap shrink-0 ${
                   mode === m.id ? 'clay-btn-primary' : 'clay-btn-secondary'
                 }`}
               >
                 {m.label} ({m.minutes}m)
               </button>
             ))}
-            <div className="inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => applyCustomDuration(customInput)}
-                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold ${
-                  mode === 'custom' ? 'clay-btn-primary' : 'clay-btn-secondary'
-                }`}
-              >
-                Custom
-              </button>
-              {mode === 'custom' && (
-                <div className="inline-flex items-center gap-1">
-                  <input
-                    type="number"
-                    min={1}
-                    max={180}
-                    value={customInput}
-                    onChange={(e) => applyCustomDuration(e.target.value)}
-                    aria-label="Custom minutes"
-                    className="clay-input w-16 px-2 py-1 text-[12.5px] font-bold text-center tabular-nums"
-                  />
-                  <span className="text-[11.5px] font-bold text-ink-muted">min</span>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => applyCustomDuration(customInput)}
+              className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold whitespace-nowrap shrink-0 ${
+                mode === 'custom' ? 'clay-btn-primary' : 'clay-btn-secondary'
+              }`}
+            >
+              Custom
+            </button>
           </div>
+          {mode === 'custom' && (
+            <div className="inline-flex items-center gap-2 mb-4 px-3 py-1.5 rounded-full bg-canvas-alt/80">
+              <span className="text-[12px] font-bold text-ink-secondary">Duration:</span>
+              <input
+                type="number"
+                min={1}
+                max={180}
+                value={customInput}
+                onChange={(e) => applyCustomDuration(e.target.value)}
+                aria-label="Custom minutes"
+                className="clay-input w-16 px-2 py-1 text-[12.5px] font-bold text-center tabular-nums"
+              />
+              <span className="text-[11.5px] font-bold text-ink-muted">min</span>
+            </div>
+          )}
 
           {/* Linked Subtask Banner */}
           {subtaskTitle && (
@@ -503,78 +509,103 @@ export default function FocusPage() {
           </div>
 
           {/* Controls */}
-          <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
-            <button
-              type="button"
-              onClick={() => {
-                if (!running && !startedAt) setStartedAt(new Date().toISOString());
-                setRunning((v) => !v);
-              }}
-              className="clay-btn-primary inline-flex items-center gap-2 px-7 py-3 text-[15px] font-bold"
-            >
-              {running ? <Pause size={18} /> : <Play size={18} />} {running ? 'Pause' : 'Start Focus'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setRunning(false);
-                setSecondsLeft(customMin * 60);
-                setStartedAt(null);
-              }}
-              className="clay-btn-secondary inline-flex items-center gap-1.5 px-4 py-3 text-[13.5px] font-bold"
-            >
-              <RotateCcw size={16} /> Reset
-            </button>
+          <div className="w-full max-w-md space-y-2.5 mb-4">
+            <div className="grid grid-cols-[1.4fr_1fr] gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!running && !startedAt) setStartedAt(new Date().toISOString());
+                  setRunning((v) => !v);
+                }}
+                className="clay-btn-primary inline-flex items-center justify-center gap-2 h-11 px-4 text-[14.5px] font-bold whitespace-nowrap"
+              >
+                {running ? <Pause size={17} /> : <Play size={17} />} {running ? 'Pause' : 'Start Focus'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRunning(false);
+                  setSecondsLeft(customMin * 60);
+                  setStartedAt(null);
+                }}
+                className="clay-btn-secondary inline-flex items-center justify-center gap-1.5 h-11 px-4 text-[13.5px] font-bold whitespace-nowrap"
+              >
+                <RotateCcw size={15} /> Reset
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => void finishSession('completed')}
-              className="clay-btn-secondary inline-flex items-center gap-1.5 px-4 py-3 text-[13.5px] font-bold text-mint-dark"
+              className={`w-full h-10 rounded-full inline-flex items-center justify-center gap-1.5 text-[13px] font-bold transition-colors ${
+                startedAt || running
+                  ? 'clay-btn-secondary text-mint-dark'
+                  : 'bg-canvas-alt/70 text-ink-muted hover:bg-canvas-alt hover:text-ink-secondary'
+              }`}
             >
-              <CheckCircle2 size={16} /> Complete & Save
+              <CheckCircle2 size={15} /> Complete & Save
             </button>
           </div>
 
-          {/* Context Linking */}
-          <div className="w-full max-w-xl grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left mb-3">
-            <select
-              value={taskId}
-              onChange={(e) => setTaskId(e.target.value)}
-              className="clay-input px-3 py-2 text-[12.5px]"
-              aria-label="Link to task"
+          {/* Collapsible Context Linking */}
+          <div className="w-full max-w-xl text-left mb-3">
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((v) => !v)}
+              className="w-full flex items-center justify-between px-3.5 py-2 rounded-[12px] bg-canvas-alt/70 hover:bg-canvas-alt text-[12px] font-bold text-ink-secondary transition-colors"
             >
-              <option value="">Link to task (optional)</option>
-              {tasks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-            <select
-              value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              className="clay-input px-3 py-2 text-[12.5px]"
-              aria-label="Link to project"
-            >
-              <option value="">Project (optional)</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={skillId}
-              onChange={(e) => setSkillId(e.target.value)}
-              className="clay-input px-3 py-2 text-[12.5px]"
-              aria-label="Link to learning skill"
-            >
-              <option value="">Learning skill (optional)</option>
-              {skills.map((sk) => (
-                <option key={sk.id} value={sk.id}>
-                  {sk.name}
-                </option>
-              ))}
-            </select>
+              <span className="truncate">
+                Session details (optional)
+                {(taskId || projectId || skillId) && (
+                  <span className="ml-1.5 text-lavender-dark">
+                    · {[taskId && 'Task', projectId && 'Project', skillId && 'Skill'].filter(Boolean).join(', ')} linked
+                  </span>
+                )}
+              </span>
+              {detailsOpen ? <ChevronUp size={15} className="shrink-0" /> : <ChevronDown size={15} className="shrink-0" />}
+            </button>
+            {detailsOpen && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2">
+                <select
+                  value={taskId}
+                  onChange={(e) => setTaskId(e.target.value)}
+                  className="clay-input h-10 px-3 text-[12.5px]"
+                  aria-label="Link to task"
+                >
+                  <option value="">Link to task (optional)</option>
+                  {tasks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={projectId}
+                  onChange={(e) => setProjectId(e.target.value)}
+                  className="clay-input h-10 px-3 text-[12.5px]"
+                  aria-label="Link to project"
+                >
+                  <option value="">Project (optional)</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={skillId}
+                  onChange={(e) => setSkillId(e.target.value)}
+                  className="clay-input h-10 px-3 text-[12.5px]"
+                  aria-label="Link to learning skill"
+                >
+                  <option value="">Learning skill (optional)</option>
+                  {skills.map((sk) => (
+                    <option key={sk.id} value={sk.id}>
+                      {sk.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Quick Distraction Log */}
@@ -589,13 +620,13 @@ export default function FocusPage() {
                     addDistraction();
                   }
                 }}
-                placeholder="Distraction log — press Enter to timestamp & capture"
-                className="clay-input flex-1 px-3 py-2 text-[12.5px]"
+                placeholder="Log a distraction..."
+                className="clay-input flex-1 min-w-0 h-10 px-3 text-[12.5px]"
               />
               <button
                 type="button"
                 onClick={addDistraction}
-                className="clay-btn-secondary px-3 py-2 text-[12px] font-bold inline-flex items-center gap-1"
+                className="clay-btn-secondary h-10 px-3.5 text-[12px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
               >
                 <Plus size={13} /> Log
               </button>
@@ -670,7 +701,13 @@ export default function FocusPage() {
           <h3 className="text-[14px] font-extrabold text-ink">Session History</h3>
           <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5 flex-1">
             {sessions.length === 0 ? (
-              <p className="text-[13px] text-ink-muted py-8 text-center">Complete your first focus session to build momentum.</p>
+              <div className="rounded-[16px] border border-dashed border-[rgba(107,82,214,0.28)] bg-canvas-alt/40 px-4 py-8 text-center space-y-2">
+                <div className="w-10 h-10 rounded-[12px] bg-lavender-tint text-lavender-dark flex items-center justify-center mx-auto">
+                  <Clock size={18} />
+                </div>
+                <p className="text-[13px] font-bold text-ink">No focus sessions yet</p>
+                <p className="text-[12px] text-ink-muted">Complete your first session to build momentum.</p>
+              </div>
             ) : (
               sessions.map((s) => {
                 const badgeColor =

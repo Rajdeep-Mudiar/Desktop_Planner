@@ -20,17 +20,52 @@ pub fn list_note_folders(state: State<AppState>) -> AppResult<Vec<Value>> {
          ORDER BY f.sort_order ASC, f.name ASC",
     )?;
     let rows = stmt.query_map([], |r| {
-        Ok(json!({
-            "id": r.get::<_, String>(0)?,
-            "name": r.get::<_, String>(1)?,
-            "parent_id": r.get::<_, Option<String>>(2)?,
-            "color": r.get::<_, String>(3)?,
-            "sort_order": r.get::<_, i64>(4)?,
-            "exclude_from_rag": r.get::<_, i32>(5)? == 1,
-            "note_count": r.get::<_, i64>(6)?,
-        }))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, Option<String>>(2)?,
+            r.get::<_, String>(3)?,
+            r.get::<_, i64>(4)?,
+            r.get::<_, i32>(5)? == 1,
+            r.get::<_, i64>(6)?,
+        ))
     })?;
-    Ok(rows.filter_map(|x| x.ok()).collect())
+    // Deduplicate folders by case-insensitive trimmed name (guards against sync-merged defaults)
+    let mut by_name: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut deduped: Vec<Value> = Vec::new();
+    for row in rows.filter_map(|x| x.ok()) {
+        let (id, name, parent_id, color, sort_order, exclude_from_rag, note_count) = row;
+        let key = name.trim().to_lowercase();
+        if let Some(&idx) = by_name.get(&key) {
+            let existing_count = deduped[idx]["note_count"].as_i64().unwrap_or(0);
+            if note_count > existing_count {
+                deduped[idx] = json!({
+                    "id": id,
+                    "name": name,
+                    "parent_id": parent_id,
+                    "color": color,
+                    "sort_order": sort_order,
+                    "exclude_from_rag": exclude_from_rag,
+                    "note_count": existing_count + note_count,
+                });
+            } else {
+                deduped[idx]["note_count"] = json!(existing_count + note_count);
+            }
+        } else {
+            let idx = deduped.len();
+            by_name.insert(key, idx);
+            deduped.push(json!({
+                "id": id,
+                "name": name,
+                "parent_id": parent_id,
+                "color": color,
+                "sort_order": sort_order,
+                "exclude_from_rag": exclude_from_rag,
+                "note_count": note_count,
+            }));
+        }
+    }
+    Ok(deduped)
 }
 
 #[tauri::command]

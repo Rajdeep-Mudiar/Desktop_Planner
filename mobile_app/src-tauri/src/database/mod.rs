@@ -274,6 +274,31 @@ pub fn seed_defaults(conn: &Connection) -> AppResult<()> {
         }
     }
 
+    // Deduplicate any duplicate note_folders (e.g., created with different UUIDs before Wi-Fi Sync)
+    {
+        let mut stmt = conn.prepare(
+            "SELECT id, name FROM note_folders ORDER BY sort_order ASC, created_at ASC, id ASC",
+        )?;
+        let rows: Vec<(String, String)> = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .filter_map(|x| x.ok())
+            .collect();
+        drop(stmt);
+        let mut canonical: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        for (id, name) in rows {
+            let key = name.trim().to_lowercase();
+            if let Some(keep_id) = canonical.get(&key) {
+                let _ = conn.execute(
+                    "UPDATE notes SET folder_id = ?1 WHERE folder_id = ?2",
+                    params![keep_id, id],
+                );
+                let _ = conn.execute("DELETE FROM note_folders WHERE id = ?1", params![id]);
+            } else {
+                canonical.insert(key, id);
+            }
+        }
+    }
+
     // Default financial account if empty
     let acct_count: i64 = conn.query_row("SELECT COUNT(*) FROM financial_accounts", [], |r| r.get(0))?;
     if acct_count == 0 {

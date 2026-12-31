@@ -30,6 +30,7 @@ import {
   ShieldOff,
   Star,
   Trash2,
+  X,
 } from 'lucide-react';
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
@@ -76,6 +77,10 @@ export default function NotesPage() {
   const [editorView, setEditorView] = useState<EditorView>('edit');
   const [backlinksOpen, setBacklinksOpen] = useState(true);
   const [focusWriting, setFocusWriting] = useState(false);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true,
+  );
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
@@ -83,8 +88,27 @@ export default function NotesPage() {
       return false;
     }
   });
+  const editorRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isDesktop && editorView === 'split') {
+      setEditorView('edit');
+    }
+  }, [isDesktop, editorView]);
 
   const toggleNotesSidebar = useCallback(() => {
+    if (!isDesktop) {
+      setMobileDrawerOpen((v) => !v);
+      return;
+    }
     setFocusWriting(false);
     setSidebarCollapsed((prev) => {
       const next = !prev;
@@ -95,7 +119,15 @@ export default function NotesPage() {
       }
       return next;
     });
-  }, []);
+  }, [isDesktop]);
+
+  const scrollToEditorOnMobile = useCallback(() => {
+    if (!isDesktop) {
+      window.setTimeout(() => {
+        editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }, [isDesktop]);
 
   const [folderModal, setFolderModal] = useState(false);
   const [editingFolder, setEditingFolder] = useState<NoteFolder | null>(null);
@@ -143,11 +175,27 @@ export default function NotesPage() {
   const loadAll = useCallback(async () => {
     if (!isTauri()) return;
     try {
-      const [f, n] = await Promise.all([
+      const [rawFolders, n] = await Promise.all([
         api<NoteFolder[]>('list_note_folders'),
         api<NoteItem[]>('list_notes'),
       ]);
-      setFolders(f);
+      // Defensive deduplication by case-insensitive folder name
+      const byName = new Map<string, NoteFolder>();
+      for (const item of rawFolders) {
+        const key = item.name.trim().toLowerCase();
+        const existing = byName.get(key);
+        if (!existing) {
+          byName.set(key, { ...item });
+        } else {
+          const combined = (existing.note_count ?? 0) + (item.note_count ?? 0);
+          if ((item.note_count ?? 0) > (existing.note_count ?? 0)) {
+            byName.set(key, { ...item, note_count: combined });
+          } else {
+            byName.set(key, { ...existing, note_count: combined });
+          }
+        }
+      }
+      setFolders(Array.from(byName.values()));
       setAllNotes(n);
     } catch (err) {
       toast(String(err), 'error');
@@ -203,6 +251,7 @@ export default function NotesPage() {
     setSaveState('saved');
     setLastSavedAt(null);
     setEditorView('edit');
+    scrollToEditorOnMobile();
   };
 
   const selectNote = (n: NoteItem) => {
@@ -219,6 +268,7 @@ export default function NotesPage() {
     lastSavedSnapshotRef.current = snapshotOf(nextForm);
     setSaveState('saved');
     setLastSavedAt(n.updated_at);
+    scrollToEditorOnMobile();
   };
 
   const updateForm = (patch: Partial<typeof form>) => {
@@ -313,274 +363,308 @@ export default function NotesPage() {
     ? { duration: 0 }
     : { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const };
 
+  const renderLibraryBody = (collapsed: boolean, inMobileDrawer = false) => (
+    <>
+      <div className={`flex items-center ${collapsed && !inMobileDrawer ? 'justify-center w-full pb-1.5' : 'justify-between gap-2 pb-1.5 px-1'} border-b border-[rgba(60,48,92,0.08)]`}>
+        {(!collapsed || inMobileDrawer) && (
+          <span className="text-[11px] font-extrabold tracking-wider uppercase text-ink-muted whitespace-nowrap">
+            Library
+          </span>
+        )}
+        {inMobileDrawer && (
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(false)}
+            aria-label="Close library"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark transition-colors shrink-0"
+          >
+            <X size={16} />
+          </button>
+        )}
+      </div>
+
+      {/* Quick Filters */}
+      <div className={`space-y-0.5 py-1.5 border-b border-[rgba(60,48,92,0.08)] ${collapsed && !inMobileDrawer ? 'w-full flex flex-col items-center' : ''}`}>
+        <button
+          type="button"
+          title={`All Notes (${allNotes.length})`}
+          onClick={() => {
+            setQuickFilter('all');
+            setActiveFolder('');
+            if (inMobileDrawer) setMobileDrawerOpen(false);
+          }}
+          className={`flex items-center rounded-[12px] text-[12.5px] font-bold transition-colors whitespace-nowrap ${
+            collapsed && !inMobileDrawer ? 'justify-center w-9 h-9 p-0' : 'w-full justify-between gap-2 px-3 py-2 text-left'
+          } ${quickFilter === 'all' ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'}`}
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <FileText size={14} className="shrink-0" />
+            {(!collapsed || inMobileDrawer) && <span className="truncate">All Notes</span>}
+          </span>
+          {(!collapsed || inMobileDrawer) && (
+            <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/75 text-ink-muted tabular-nums shrink-0">
+              {allNotes.length}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          title={`Pinned (${pinnedCount})`}
+          onClick={() => {
+            setQuickFilter('pinned');
+            setActiveFolder('');
+            if (inMobileDrawer) setMobileDrawerOpen(false);
+          }}
+          className={`flex items-center rounded-[12px] text-[12.5px] font-bold transition-colors whitespace-nowrap ${
+            collapsed && !inMobileDrawer ? 'justify-center w-9 h-9 p-0' : 'w-full justify-between gap-2 px-3 py-1.5 text-left'
+          } ${quickFilter === 'pinned' ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'}`}
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <Pin size={13} className="shrink-0" />
+            {(!collapsed || inMobileDrawer) && <span className="truncate">Pinned</span>}
+          </span>
+          {(!collapsed || inMobileDrawer) && (
+            <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/75 text-ink-muted tabular-nums shrink-0">
+              {pinnedCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          title={`Favorites (${favoriteCount})`}
+          onClick={() => {
+            setQuickFilter('favorites');
+            setActiveFolder('');
+            if (inMobileDrawer) setMobileDrawerOpen(false);
+          }}
+          className={`flex items-center rounded-[12px] text-[12.5px] font-bold transition-colors whitespace-nowrap ${
+            collapsed && !inMobileDrawer ? 'justify-center w-9 h-9 p-0' : 'w-full justify-between gap-2 px-3 py-1.5 text-left'
+          } ${quickFilter === 'favorites' ? 'bg-butter-tint text-butter-dark' : 'text-ink-secondary hover:bg-canvas-alt'}`}
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <Star size={13} className="shrink-0" />
+            {(!collapsed || inMobileDrawer) && <span className="truncate">Favorites</span>}
+          </span>
+          {(!collapsed || inMobileDrawer) && (
+            <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/75 text-ink-muted tabular-nums shrink-0">
+              {favoriteCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {(!collapsed || inMobileDrawer) && (
+        <div className="px-2 pt-1.5 pb-0.5 text-[10.5px] font-extrabold tracking-wider uppercase text-ink-muted whitespace-nowrap">
+          Folders
+        </div>
+      )}
+
+      <div className={`flex-1 overflow-y-auto space-y-0.5 ${collapsed && !inMobileDrawer ? 'w-full flex flex-col items-center pt-1' : 'pr-0.5'}`}>
+        {folders.map((f) => {
+          const isSelected = quickFilter === 'folder' && activeFolder === f.id;
+          const ragLabel = f.exclude_from_rag ? 'Excluded from AI RAG' : 'Indexed by AI RAG';
+          if (collapsed && !inMobileDrawer) {
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => {
+                  setQuickFilter('folder');
+                  setActiveFolder(f.id);
+                }}
+                title={`${f.name} (${f.note_count ?? 0}) · ${ragLabel}`}
+                aria-label={`${f.name} (${f.note_count ?? 0})`}
+                className={`relative w-9 h-9 rounded-[12px] flex items-center justify-center transition-colors shrink-0 ${
+                  isSelected ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'
+                }`}
+              >
+                <Folder size={15} />
+                <span
+                  className="absolute bottom-1 right-1 w-2 h-2 rounded-full ring-1 ring-white"
+                  style={{ backgroundColor: f.exclude_from_rag ? '#E07A57' : '#3DA56D' }}
+                />
+              </button>
+            );
+          }
+
+          return (
+            <div key={f.id} className="group flex items-center gap-1 whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickFilter('folder');
+                  setActiveFolder(f.id);
+                  if (inMobileDrawer) setMobileDrawerOpen(false);
+                }}
+                title={f.name}
+                className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-[12px] text-[12.5px] font-bold text-left transition-colors ${
+                  isSelected ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <Folder size={13} className="shrink-0" />
+                  <span className="truncate">{f.name}</span>
+                </span>
+                <span className="text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/70 text-ink-muted tabular-nums shrink-0">
+                  {f.note_count ?? 0}
+                </span>
+              </button>
+
+              <div className={`${inMobileDrawer ? 'flex' : 'hidden group-hover:flex'} items-center shrink-0`}>
+                <button
+                  type="button"
+                  onClick={() => openEditFolder(f)}
+                  title={`Rename ${f.name}`}
+                  aria-label={`Rename ${f.name}`}
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-ink-muted hover:text-lavender-dark hover:bg-lavender-tint/70"
+                >
+                  <Pencil size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteFolderTarget(f)}
+                  title={`Delete ${f.name}`}
+                  aria-label={`Delete ${f.name}`}
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-ink-muted hover:text-[#A32D27] hover:bg-peach-tint/70"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api('toggle_folder_rag_exclusion', { id: f.id, exclude: !f.exclude_from_rag });
+                    toast(f.exclude_from_rag ? `${f.name} included in local AI RAG` : `${f.name} excluded from local AI RAG`);
+                    await loadAll();
+                  } catch (err) {
+                    toast(String(err), 'error');
+                  }
+                }}
+                title={f.exclude_from_rag ? 'Excluded from local AI RAG — click to index' : 'Indexed by local AI RAG — click to exclude'}
+                aria-label={f.exclude_from_rag ? `Include ${f.name} in AI RAG` : `Exclude ${f.name} from AI RAG`}
+                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  f.exclude_from_rag
+                    ? 'bg-peach-tint text-peach-dark hover:opacity-90'
+                    : 'text-mint-dark/80 hover:bg-mint-tint/70'
+                }`}
+              >
+                {f.exclude_from_rag ? <ShieldOff size={12} /> : <ShieldCheck size={12} />}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {(!collapsed || inMobileDrawer) && (
+        <div className="pt-2.5 mt-1 border-t border-[rgba(60,48,92,0.08)] flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-[10.5px] font-semibold text-ink-muted whitespace-nowrap">
+          <span className="inline-flex items-center gap-1">
+            <ShieldCheck size={11} className="text-mint-dark" /> AI indexed
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <ShieldOff size={11} className="text-peach-dark" /> Excluded
+          </span>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
-    <div className="space-y-5 max-w-[1440px] mx-auto">
+    <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Notes & Knowledge"
         subtitle="Markdown, folders, [[wikilinks]], backlinks & local AI RAG indexing controls"
         actions={
-          <>
+          <div className="grid grid-cols-[1fr_1fr_1.2fr] sm:flex items-center gap-2 w-full sm:w-auto">
             <motion.button
               type="button"
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.96 }}
               onClick={toggleNotesSidebar}
-              title={sidebarCollapsed ? 'Expand folders sidebar (Ctrl+B)' : 'Minimize folders sidebar (Ctrl+B)'}
-              aria-label={sidebarCollapsed ? 'Expand folders sidebar' : 'Minimize folders sidebar'}
-              className="clay-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-[12.5px] font-bold text-ink-secondary hover:text-lavender-dark"
+              title={isDesktop ? (sidebarCollapsed ? 'Expand folders sidebar (Ctrl+B)' : 'Minimize folders sidebar (Ctrl+B)') : 'Open folders library'}
+              aria-label={isDesktop ? (sidebarCollapsed ? 'Expand folders sidebar' : 'Minimize folders sidebar') : 'Open folders library'}
+              className="clay-btn-secondary inline-flex items-center justify-center gap-1.5 px-3 h-10 text-[12.5px] font-bold text-ink-secondary hover:text-lavender-dark whitespace-nowrap"
             >
-              {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-              <span className="hidden sm:inline">{sidebarCollapsed ? 'Folders' : 'Hide'}</span>
+              {!isDesktop || sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+              <span>{!isDesktop ? 'Library' : sidebarCollapsed ? 'Folders' : 'Hide'}</span>
               <kbd className="hidden md:inline-block px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-canvas-alt text-ink-muted">
                 Ctrl+B
               </kbd>
             </motion.button>
-            <button onClick={openCreateFolder} className="clay-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-bold">
+            <button onClick={openCreateFolder} className="clay-btn-secondary inline-flex items-center justify-center gap-1.5 px-3 h-10 text-[12.5px] font-bold whitespace-nowrap">
               <FolderPlus size={15} /> Folder
             </button>
-            <button onClick={startNew} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
-              <Plus size={16} /> New Note
+            <button onClick={startNew} className="clay-btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 h-10 text-[12.5px] font-bold whitespace-nowrap">
+              <Plus size={15} /> New Note
             </button>
-          </>
+          </div>
         }
       />
 
-      <div className="flex flex-col lg:flex-row gap-4 min-h-[600px] items-stretch">
-        {/* Collapsible Folders & Filters Sidebar (268px expanded ↔ 56px icon rail ↔ 0px in Focus mode) */}
-        <motion.aside
-          initial={false}
-          animate={{
-            width: focusWriting ? 0 : sidebarCollapsed ? 56 : 268,
-            opacity: focusWriting ? 0 : 1,
-            marginRight: focusWriting ? -16 : 0,
-          }}
-          transition={panelTransition}
-          aria-hidden={focusWriting}
-          className={`clay-card flex flex-col gap-1 max-h-[660px] shrink-0 overflow-hidden ${
-            focusWriting ? 'pointer-events-none p-0' : sidebarCollapsed ? 'p-2 items-center' : 'p-3.5'
-          } w-full lg:w-auto`}
-        >
-          {/* Sidebar Header Row with Minimize/Expand Toggle */}
-          <div className={`flex items-center ${sidebarCollapsed ? 'justify-center w-full pb-1.5' : 'justify-between gap-2 pb-1.5 px-1'} border-b border-[rgba(60,48,92,0.08)]`}>
-            <AnimatePresence initial={false}>
-              {!sidebarCollapsed && (
-                <motion.span
-                  initial={{ opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -6 }}
-                  transition={{ duration: 0.14 }}
-                  className="text-[11px] font-extrabold tracking-wider uppercase text-ink-muted whitespace-nowrap"
-                >
-                  Library
-                </motion.span>
-              )}
-            </AnimatePresence>
-            <button
-              type="button"
-              onClick={toggleNotesSidebar}
-              title={sidebarCollapsed ? 'Expand folders sidebar (Ctrl+B)' : 'Minimize folders sidebar (Ctrl+B)'}
-              aria-label={sidebarCollapsed ? 'Expand folders sidebar' : 'Minimize folders sidebar'}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark transition-colors shrink-0"
+      {/* Mobile Slide-Over Library Drawer */}
+      <AnimatePresence>
+        {!isDesktop && mobileDrawerOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setMobileDrawerOpen(false)}
+              className="fixed inset-0 bg-[#2C214A]/35 backdrop-blur-[2px]"
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={panelTransition}
+              className="relative z-10 w-[82vw] max-w-[300px] h-full bg-white p-4 shadow-2xl flex flex-col gap-1 overflow-hidden"
             >
-              {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-            </button>
+              {renderLibraryBody(false, true)}
+            </motion.aside>
           </div>
+        )}
+      </AnimatePresence>
 
-          {/* Quick Filters */}
-          <div className={`space-y-0.5 py-1.5 border-b border-[rgba(60,48,92,0.08)] ${sidebarCollapsed ? 'w-full flex flex-col items-center' : ''}`}>
-            <button
-              type="button"
-              title={`All Notes (${allNotes.length})`}
-              onClick={() => {
-                setQuickFilter('all');
-                setActiveFolder('');
-              }}
-              className={`flex items-center rounded-[12px] text-[12.5px] font-bold transition-colors whitespace-nowrap ${
-                sidebarCollapsed ? 'justify-center w-9 h-9 p-0' : 'w-full justify-between gap-2 px-3 py-2 text-left'
-              } ${quickFilter === 'all' ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'}`}
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <FileText size={14} className="shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">All Notes</span>}
-              </span>
-              {!sidebarCollapsed && (
-                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/75 text-ink-muted tabular-nums shrink-0">
-                  {allNotes.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              title={`Pinned (${pinnedCount})`}
-              onClick={() => {
-                setQuickFilter('pinned');
-                setActiveFolder('');
-              }}
-              className={`flex items-center rounded-[12px] text-[12.5px] font-bold transition-colors whitespace-nowrap ${
-                sidebarCollapsed ? 'justify-center w-9 h-9 p-0' : 'w-full justify-between gap-2 px-3 py-1.5 text-left'
-              } ${quickFilter === 'pinned' ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'}`}
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <Pin size={13} className="shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">Pinned</span>}
-              </span>
-              {!sidebarCollapsed && (
-                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/75 text-ink-muted tabular-nums shrink-0">
-                  {pinnedCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              title={`Favorites (${favoriteCount})`}
-              onClick={() => {
-                setQuickFilter('favorites');
-                setActiveFolder('');
-              }}
-              className={`flex items-center rounded-[12px] text-[12.5px] font-bold transition-colors whitespace-nowrap ${
-                sidebarCollapsed ? 'justify-center w-9 h-9 p-0' : 'w-full justify-between gap-2 px-3 py-1.5 text-left'
-              } ${quickFilter === 'favorites' ? 'bg-butter-tint text-butter-dark' : 'text-ink-secondary hover:bg-canvas-alt'}`}
-            >
-              <span className="inline-flex items-center gap-2 min-w-0">
-                <Star size={13} className="shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">Favorites</span>}
-              </span>
-              {!sidebarCollapsed && (
-                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white/75 text-ink-muted tabular-nums shrink-0">
-                  {favoriteCount}
-                </span>
-              )}
-            </button>
-          </div>
+      <div className="flex flex-col lg:flex-row gap-3.5 sm:gap-4 min-h-[560px] items-stretch w-full">
+        {/* Desktop Collapsible Folders & Filters Sidebar */}
+        {isDesktop && (
+          <motion.aside
+            initial={false}
+            animate={{
+              width: focusWriting ? 0 : sidebarCollapsed ? 56 : 268,
+              opacity: focusWriting ? 0 : 1,
+              marginRight: focusWriting ? -16 : 0,
+            }}
+            transition={panelTransition}
+            aria-hidden={focusWriting}
+            className={`clay-card flex flex-col gap-1 max-h-[660px] shrink-0 overflow-hidden ${
+              focusWriting ? 'pointer-events-none p-0' : sidebarCollapsed ? 'p-2 items-center' : 'p-3.5'
+            }`}
+          >
+            {renderLibraryBody(sidebarCollapsed, false)}
+          </motion.aside>
+        )}
 
-          {!sidebarCollapsed && (
-            <div className="px-2 pt-1.5 pb-0.5 text-[10.5px] font-extrabold tracking-wider uppercase text-ink-muted whitespace-nowrap">
-              Folders
-            </div>
-          )}
-
-          <div className={`flex-1 overflow-y-auto space-y-0.5 ${sidebarCollapsed ? 'w-full flex flex-col items-center pt-1' : 'pr-0.5'}`}>
-            {folders.map((f) => {
-              const isSelected = quickFilter === 'folder' && activeFolder === f.id;
-              const ragLabel = f.exclude_from_rag ? 'Excluded from AI RAG' : 'Indexed by AI RAG';
-              if (sidebarCollapsed) {
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => {
-                      setQuickFilter('folder');
-                      setActiveFolder(f.id);
-                    }}
-                    title={`${f.name} (${f.note_count ?? 0}) · ${ragLabel}`}
-                    aria-label={`${f.name} (${f.note_count ?? 0})`}
-                    className={`relative w-9 h-9 rounded-[12px] flex items-center justify-center transition-colors shrink-0 ${
-                      isSelected ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'
-                    }`}
-                  >
-                    <Folder size={15} />
-                    <span
-                      className="absolute bottom-1 right-1 w-2 h-2 rounded-full ring-1 ring-white"
-                      style={{ backgroundColor: f.exclude_from_rag ? '#E07A57' : '#3DA56D' }}
-                    />
-                  </button>
-                );
-              }
-
-              return (
-                <div key={f.id} className="group flex items-center gap-1 whitespace-nowrap">
-                  <button
-                    onClick={() => {
-                      setQuickFilter('folder');
-                      setActiveFolder(f.id);
-                    }}
-                    title={f.name}
-                    className={`flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-[12px] text-[12.5px] font-bold text-left transition-colors ${
-                      isSelected ? 'bg-lavender-tint text-lavender-dark' : 'text-ink-secondary hover:bg-canvas-alt'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2 min-w-0">
-                      <Folder size={13} className="shrink-0" />
-                      <span className="truncate">{f.name}</span>
-                    </span>
-                    <span className="text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-full bg-white/70 text-ink-muted tabular-nums shrink-0">
-                      {f.note_count ?? 0}
-                    </span>
-                  </button>
-
-                  <div className="hidden group-hover:flex items-center shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditFolder(f)}
-                      title={`Rename ${f.name}`}
-                      aria-label={`Rename ${f.name}`}
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-ink-muted hover:text-lavender-dark hover:bg-lavender-tint/70"
-                    >
-                      <Pencil size={11} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteFolderTarget(f)}
-                      title={`Delete ${f.name}`}
-                      aria-label={`Delete ${f.name}`}
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-ink-muted hover:text-[#A32D27] hover:bg-peach-tint/70"
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await api('toggle_folder_rag_exclusion', { id: f.id, exclude: !f.exclude_from_rag });
-                        toast(f.exclude_from_rag ? `${f.name} included in local AI RAG` : `${f.name} excluded from local AI RAG`);
-                        await loadAll();
-                      } catch (err) {
-                        toast(String(err), 'error');
-                      }
-                    }}
-                    title={f.exclude_from_rag ? 'Excluded from local AI RAG — click to index' : 'Indexed by local AI RAG — click to exclude'}
-                    aria-label={f.exclude_from_rag ? `Include ${f.name} in AI RAG` : `Exclude ${f.name} from AI RAG`}
-                    className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                      f.exclude_from_rag
-                        ? 'bg-peach-tint text-peach-dark hover:opacity-90'
-                        : 'text-mint-dark/80 hover:bg-mint-tint/70'
-                    }`}
-                  >
-                    {f.exclude_from_rag ? <ShieldOff size={12} /> : <ShieldCheck size={12} />}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {!sidebarCollapsed && (
-            <div className="pt-2.5 mt-1 border-t border-[rgba(60,48,92,0.08)] flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-[10.5px] font-semibold text-ink-muted whitespace-nowrap">
-              <span className="inline-flex items-center gap-1">
-                <ShieldCheck size={11} className="text-mint-dark" /> AI indexed
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <ShieldOff size={11} className="text-peach-dark" /> Excluded
-              </span>
-            </div>
-          )}
-        </motion.aside>
-
-        {/* Notes List (hides cleanly in Focus mode) */}
+        {/* Notes List (full-width on mobile; hides cleanly in Focus mode on desktop) */}
         <motion.div
           initial={false}
-          animate={{
-            width: focusWriting ? 0 : 280,
-            opacity: focusWriting ? 0 : 1,
-            marginRight: focusWriting ? -16 : 0,
-          }}
+          animate={
+            isDesktop
+              ? {
+                  width: focusWriting ? 0 : 280,
+                  opacity: focusWriting ? 0 : 1,
+                  marginRight: focusWriting ? -16 : 0,
+                }
+              : { width: '100%', opacity: 1, marginRight: 0 }
+          }
           transition={panelTransition}
-          aria-hidden={focusWriting}
-          className={`clay-card flex flex-col gap-2.5 max-h-[660px] shrink-0 overflow-hidden ${
-            focusWriting ? 'pointer-events-none p-0' : 'p-3.5'
-          } w-full lg:w-auto`}
+          aria-hidden={isDesktop && focusWriting}
+          className={`clay-card flex flex-col gap-2.5 max-h-[320px] lg:max-h-[660px] w-full shrink-0 overflow-hidden ${
+            isDesktop && focusWriting ? 'pointer-events-none p-0' : 'p-3.5'
+          }`}
         >
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
@@ -650,36 +734,16 @@ export default function NotesPage() {
         </motion.div>
 
         {/* Editor (fluidly expands to fill freed width) */}
-        <form onSubmit={handleSave} className="clay-card p-5 flex-1 min-w-0 flex flex-col gap-3 min-h-[600px]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => updateForm({ is_pinned: !form.is_pinned })}
-                className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors ${
-                  form.is_pinned ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-muted'
-                }`}
-              >
-                <Pin size={12} /> Pin
-              </button>
-              <button
-                type="button"
-                onClick={() => updateForm({ is_favorite: !form.is_favorite })}
-                className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors ${
-                  form.is_favorite ? 'bg-butter-tint text-butter-dark' : 'bg-canvas-alt text-ink-muted'
-                }`}
-              >
-                <Star size={12} /> Fav
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex bg-canvas-alt p-0.5 rounded-full">
+        <form ref={editorRef} onSubmit={handleSave} className="clay-card p-4 sm:p-5 w-full flex-1 min-w-0 flex flex-col gap-3 min-h-[480px] lg:min-h-[600px] scroll-mt-16">
+          {/* Row 1: Edit | Preview (Split on desktop) + Save right-aligned */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex bg-canvas-alt p-0.5 rounded-full shrink-0">
                 {(
                   [
-                    { id: 'edit', label: 'Edit', icon: PenLine },
-                    { id: 'split', label: 'Split', icon: Columns2 },
-                    { id: 'preview', label: 'Preview', icon: Eye },
+                    { id: 'edit', label: 'Edit', icon: PenLine, desktopOnly: false },
+                    { id: 'split', label: 'Split', icon: Columns2, desktopOnly: true },
+                    { id: 'preview', label: 'Preview', icon: Eye, desktopOnly: false },
                   ] as const
                 ).map((mode) => {
                   const Icon = mode.icon;
@@ -689,45 +753,75 @@ export default function NotesPage() {
                       key={mode.id}
                       type="button"
                       onClick={() => setEditorView(mode.id)}
-                      className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors ${
-                        active ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted hover:text-ink'
-                      }`}
+                      className={`px-3 py-1.5 rounded-full text-[12px] font-bold items-center gap-1 transition-colors whitespace-nowrap ${
+                        mode.desktopOnly ? 'hidden sm:inline-flex' : 'inline-flex'
+                      } ${active ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted hover:text-ink'}`}
                     >
-                      <Icon size={12} /> {mode.label}
+                      <Icon size={13} /> {mode.label}
                     </button>
                   );
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setFocusWriting((v) => !v)}
-                title={focusWriting ? 'Exit Focus Mode (Esc)' : 'Distraction-free full-width writing'}
-                aria-label={focusWriting ? 'Exit Focus Mode' : 'Focus writing mode'}
-                className={`px-2.5 py-1.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors ${
-                  focusWriting ? 'bg-lavender-tint text-lavender-dark' : 'clay-btn-secondary text-ink-secondary hover:text-lavender-dark'
-                }`}
-              >
-                {focusWriting ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-                <span className="hidden sm:inline">{focusWriting ? 'Exit Focus' : 'Focus'}</span>
+              <button type="submit" className="clay-btn-primary inline-flex items-center gap-1.5 px-4 h-9 text-[12.5px] font-bold shrink-0 ml-auto whitespace-nowrap">
+                <Save size={14} /> Save
               </button>
+            </div>
 
-              {selectedId && (
+            {/* Row 2: Pin, Fav, Fullscreen, Delete + Status */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (selectedNote) setDeleteTarget(selectedNote);
-                  }}
-                  className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27]"
-                  aria-label="Delete note"
-                  title="Delete note"
+                  onClick={() => updateForm({ is_pinned: !form.is_pinned })}
+                  title="Pin note"
+                  aria-label="Pin note"
+                  className={`w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors ${
+                    form.is_pinned ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-muted hover:text-ink'
+                  }`}
                 >
-                  <Trash2 size={15} />
+                  <Pin size={13} />
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => updateForm({ is_favorite: !form.is_favorite })}
+                  title="Favorite note"
+                  aria-label="Favorite note"
+                  className={`w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors ${
+                    form.is_favorite ? 'bg-butter-tint text-butter-dark' : 'bg-canvas-alt text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Star size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFocusWriting((v) => !v)}
+                  title={focusWriting ? 'Exit Focus Mode (Esc)' : 'Distraction-free full-width writing'}
+                  aria-label={focusWriting ? 'Exit Focus Mode' : 'Focus writing mode'}
+                  className={`h-8 px-2.5 rounded-full text-[11.5px] font-bold inline-flex items-center gap-1 transition-colors ${
+                    focusWriting ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-secondary hover:text-lavender-dark'
+                  }`}
+                >
+                  {focusWriting ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                  <span className="hidden sm:inline">{focusWriting ? 'Exit Focus' : 'Focus'}</span>
+                </button>
+                {selectedId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedNote) setDeleteTarget(selectedNote);
+                    }}
+                    className="w-8 h-8 rounded-full bg-canvas-alt hover:bg-[#FDE6E4] flex items-center justify-center text-[#A32D27] transition-colors"
+                    aria-label="Delete note"
+                    title="Delete note"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
 
               <span
-                className={`text-[11px] font-bold ${
+                className={`text-[11px] font-bold whitespace-nowrap ${
                   saveState === 'dirty'
                     ? 'text-peach-dark'
                     : saveState === 'saving'
@@ -738,15 +832,11 @@ export default function NotesPage() {
                 {saveState === 'saving'
                   ? 'Saving…'
                   : saveState === 'dirty'
-                    ? 'Unsaved changes'
+                    ? 'Unsaved'
                     : lastSavedAt
                       ? `Saved ${formatRelativeTime(lastSavedAt)}`
                       : 'Ready'}
               </span>
-
-              <button type="submit" className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-[12.5px] font-bold">
-                <Save size={14} /> Save
-              </button>
             </div>
           </div>
 
@@ -755,14 +845,14 @@ export default function NotesPage() {
             value={form.title}
             onChange={(e) => updateForm({ title: e.target.value })}
             placeholder="Note title..."
-            className="clay-input px-3.5 py-2.5 text-[15px] font-extrabold"
+            className="clay-input w-full h-11 px-3.5 text-[15px] font-extrabold"
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2">
             <select
               value={form.folder_id}
               onChange={(e) => updateForm({ folder_id: e.target.value })}
-              className="clay-input px-3 py-1.5 text-[12.5px]"
+              className="clay-input w-full h-10 px-2.5 text-[12.5px] min-w-0"
               aria-label="Folder"
             >
               <option value="">No folder</option>
@@ -776,7 +866,7 @@ export default function NotesPage() {
               value={form.tags}
               onChange={(e) => updateForm({ tags: e.target.value })}
               placeholder="Tags (comma separated)"
-              className="clay-input px-3 py-1.5 text-[12.5px]"
+              className="clay-input w-full h-10 px-3 text-[12.5px] min-w-0"
               aria-label="Tags"
             />
           </div>
@@ -837,18 +927,18 @@ export default function NotesPage() {
           )}
 
           {/* Editor / Split / Preview Area */}
-          <div className={`flex-1 min-h-[300px] ${editorView === 'split' ? 'grid grid-cols-1 md:grid-cols-2 gap-3' : 'flex flex-col'}`}>
+          <div className={`flex-1 min-h-[240px] sm:min-h-[300px] ${editorView === 'split' ? 'grid grid-cols-1 md:grid-cols-2 gap-3' : 'flex flex-col'}`}>
             {editorView !== 'preview' && (
               <textarea
                 ref={textareaRef}
                 value={form.content}
                 onChange={(e) => updateForm({ content: e.target.value })}
                 placeholder="Write Markdown here... Link other notes with [[Note Title]]"
-                className="clay-input flex-1 p-4 text-[13.5px] font-mono leading-relaxed resize-none min-h-[300px]"
+                className="clay-input flex-1 p-3.5 sm:p-4 text-[13.5px] font-mono leading-relaxed resize-none min-h-[240px] sm:min-h-[300px]"
               />
             )}
             {editorView !== 'edit' && (
-              <div className="flex-1 p-4 rounded-[16px] bg-canvas-alt/50 lifeos-prose overflow-y-auto min-h-[300px]">
+              <div className="flex-1 p-3.5 sm:p-4 rounded-[16px] bg-canvas-alt/50 lifeos-prose overflow-y-auto min-h-[240px] sm:min-h-[300px]">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{form.content || '*Empty note*'}</ReactMarkdown>
               </div>
             )}
