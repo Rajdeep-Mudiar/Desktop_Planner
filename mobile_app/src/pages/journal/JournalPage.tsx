@@ -89,7 +89,7 @@ export default function JournalPage() {
         title="Private Journal"
         subtitle="Capture reflections, gratitude, and daily highlights"
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="mobile-scroll-pills">
             {(['morning', 'evening', 'gratitude'] as const).map((t) => (
               <button key={t} onClick={() => startNew(t)} className="clay-btn-secondary px-3 py-1.5 text-[12px] font-bold capitalize">
                 + {t}

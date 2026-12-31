@@ -520,7 +520,7 @@ export default function CalendarPage() {
         maxWidth="max-w-xl"
       >
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="mobile-scroll-pills">
             <button onClick={() => selectedDate && openNewEvent(selectedDate)} className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
               <Plus size={14} /> Add Event
             </button>

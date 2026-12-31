@@ -201,7 +201,7 @@ export default function HealthPage() {
             </form>
           )}
           <PastelBar value={waterPct} color="sky" height={12} />
-          <div className="flex flex-wrap gap-2">
+          <div className="mobile-scroll-pills">
             {[250, 500, 750].map((ml) => (
               <button key={ml} onClick={() => addWater(ml)} className="clay-btn-secondary px-3.5 py-2 text-[12.5px] font-bold">
                 + {ml} ml

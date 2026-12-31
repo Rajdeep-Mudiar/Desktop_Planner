@@ -206,7 +206,7 @@ export default function AchievementsPage() {
       {/* Upgraded Level Banner */}
       <div className="clay-tinted p-6 flex flex-wrap items-center gap-6" style={{ background: 'linear-gradient(135deg, #EFEAFD, #FEF3D4)' }}>
         <img src="/assets/happy-cloud.jpg" alt="Level companion" className="w-20 h-20 rounded-[20px] object-cover shadow-md" />
-        <div className="flex-1 min-w-[240px]">
+        <div className="flex-1 min-w-0 w-full">
           <div className="flex flex-wrap items-center gap-2 mb-1.5">
             <h2 className="text-[24px] font-extrabold text-ink">Level {level}</h2>
             <StatusPill color="lavender">{getRankTitle(level)}</StatusPill>

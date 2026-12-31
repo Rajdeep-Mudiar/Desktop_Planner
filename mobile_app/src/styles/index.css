@@ -345,3 +345,35 @@ html, body, #root {
 .reduced-motion .update-wave-path {
   animation: none !important;
 }
+
+/* Single-line scrollable pill bar on phones, wraps cleanly on tablet/desktop */
+.mobile-scroll-pills {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
+  margin-left: -1rem;
+  margin-right: -1rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.mobile-scroll-pills::-webkit-scrollbar {
+  display: none;
+}
+.mobile-scroll-pills > * {
+  flex-shrink: 0;
+}
+@media (min-width: 640px) {
+  .mobile-scroll-pills {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
+    padding-bottom: 0;
+  }
+}

@@ -134,7 +134,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${maxWidth} max-h-[88vh] overflow-y-auto clay-card p-6`}
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto clay-card p-5 sm:p-6`}
         style={{ borderRadius: 24 }}
       >
         <div className="flex items-start justify-between gap-4 mb-4">
@@ -200,12 +200,12 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-      <div>
-        <h1 className="text-[24px] font-extrabold text-ink tracking-tight leading-tight">{title}</h1>
-        {subtitle && <p className="text-[13px] text-ink-muted mt-0.5 font-medium">{subtitle}</p>}
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 sm:mb-5">
+      <div className="min-w-0">
+        <h1 className="text-[22px] sm:text-[24px] font-extrabold text-ink tracking-tight leading-tight">{title}</h1>
+        {subtitle && <p className="text-[12.5px] sm:text-[13px] text-ink-muted mt-1 font-medium leading-snug">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
     </div>
   );
 }

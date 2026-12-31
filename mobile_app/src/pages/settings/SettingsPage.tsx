@@ -114,10 +114,10 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
   useEffect(() => { void loadSystem(); }, [loadSystem]);
 
   return (
-    <div className="space-y-5 max-w-[1440px] mx-auto">
+    <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
       <PageHeader title="Settings & System" subtitle="Preferences, pastel clay themes, local storage, encrypted backups & privacy dashboard" />
 
-      <div className="flex flex-wrap gap-2">
+      <div className="mobile-scroll-pills">
         {[
           { id: 'general', label: 'General', icon: SettingsIcon },
           { id: 'appearance', label: 'Appearance', icon: Palette },
@@ -248,7 +248,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
           </div>
           <div>
             <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Sidebar &amp; Profile Avatar</label>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
               {[
                 { id: 'boy', label: 'Boy Planner', img: '/assets/avatar-boy.png' },
                 { id: 'girl', label: 'Girl Planner', img: '/assets/avatar-girl.png' },
@@ -319,7 +319,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <input value={newDataDir} onChange={(e) => setNewDataDir(e.target.value)} className="clay-input flex-1 px-3.5 py-2 text-[13px] font-mono min-w-[260px]" />
+              <input value={newDataDir} onChange={(e) => setNewDataDir(e.target.value)} className="clay-input flex-1 px-3.5 py-2 text-[13px] font-mono w-full sm:w-auto sm:min-w-[260px]" />
               <button
                 onClick={async () => {
                   try {
@@ -366,7 +366,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
             <h2 className="text-[17px] font-extrabold text-ink">Create Backup</h2>
             <p className="text-[13px] text-ink-muted">Provide a passphrase to create an Argon2id + AES-256-GCM encrypted <code>.lifeosbak</code> snapshot, or leave blank for a plain SQLite backup.</p>
             <div className="flex flex-wrap gap-2.5">
-              <input type="password" value={bakPass} onChange={(e) => setBakPass(e.target.value)} placeholder="Backup passphrase (optional but recommended)" className="clay-input flex-1 px-3.5 py-2 text-[13.5px] min-w-[240px]" />
+              <input type="password" value={bakPass} onChange={(e) => setBakPass(e.target.value)} placeholder="Backup passphrase (optional but recommended)" className="clay-input flex-1 px-3.5 py-2 text-[13.5px] w-full sm:w-auto sm:min-w-[240px]" />
               <button
                 onClick={async () => {
                   try {

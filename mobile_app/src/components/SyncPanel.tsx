@@ -183,24 +183,24 @@ export function SyncPanel({ mode = 'desktop' }: { mode?: 'desktop' | 'mobile' })
     <div className="space-y-4 max-w-3xl">
       {/* Header Banner */}
       <div
-        className="clay-tinted p-5 flex flex-wrap items-center justify-between gap-4"
+        className="clay-tinted p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 sm:gap-4"
         style={{ background: 'linear-gradient(135deg, #EFEAFD 0%, #FFFDFB 60%, #E6F6EC 100%)' }}
       >
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
           <div
-            className="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0"
+            className="w-11 h-11 sm:w-12 sm:h-12 rounded-[15px] sm:rounded-[16px] flex items-center justify-center shrink-0"
             style={{ background: 'linear-gradient(145deg, #EFEAFD, #DDD3FB)', color: '#4832A8', boxShadow: 'var(--shadow-clay-icon)' }}
           >
-            {mode === 'desktop' ? <Laptop size={22} /> : <Smartphone size={22} />}
+            {mode === 'desktop' ? <Laptop size={21} /> : <Smartphone size={21} />}
           </div>
-          <div>
-            <h2 className="text-[17px] font-extrabold text-ink">Local Wi-Fi Sync</h2>
-            <p className="text-[12.5px] text-ink-secondary font-semibold">
+          <div className="min-w-0">
+            <h2 className="text-[16.5px] sm:text-[17px] font-extrabold text-ink leading-tight">Local Wi-Fi Sync</h2>
+            <p className="text-[12.5px] text-ink-secondary font-semibold leading-snug mt-0.5">
               Keep tasks, events, goals, habits, notes, journal, health, finance &amp; XP synced directly between your PC and phone — no cloud needed.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-2 border-t border-[rgba(60,48,92,0.06)] sm:pt-0 sm:border-t-0">
           <StatusPill
             color={
               mode === 'desktop'
@@ -245,7 +245,7 @@ export function SyncPanel({ mode = 'desktop' }: { mode?: 'desktop' | 'mobile' })
       {mode === 'desktop' ? (
         <>
           {/* Desktop Host Details */}
-          <div className="clay-card p-6 space-y-5">
+          <div className="clay-card p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-[15.5px] font-extrabold text-ink">Pair Your Phone</h3>
@@ -350,7 +350,7 @@ export function SyncPanel({ mode = 'desktop' }: { mode?: 'desktop' | 'mobile' })
         </>
       ) : (
         /* Mobile Client Panel */
-        <div className="clay-card p-6 space-y-5">
+        <div className="clay-card p-5 sm:p-6 space-y-5">
           {!status?.paired ? (
             <form onSubmit={handlePairAndSync} className="space-y-4">
               <div>

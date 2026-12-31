@@ -223,7 +223,7 @@ export default function AiAssistantPage() {
       />
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="mobile-scroll-pills">
         {[
           { id: 'chat', label: 'Chat', icon: Sparkles },
           { id: 'memory', label: 'AI Memory', icon: Brain },

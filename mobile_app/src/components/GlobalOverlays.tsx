@@ -257,11 +257,11 @@ export function ToastStack() {
   const { toasts, dismissToast } = useAppStore();
   if (toasts.length === 0) return null;
   return (
-    <div className="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 max-w-sm">
+    <div className="fixed left-4 right-4 sm:left-auto sm:right-5 bottom-[max(1.25rem,calc(env(safe-area-inset-bottom)+1rem))] z-[60] flex flex-col gap-2 sm:max-w-sm">
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="clay-card px-4 py-3 flex items-center gap-2.5 text-[13px] font-bold"
+          className="clay-card px-4 py-3 flex items-center gap-2.5 text-[13px] font-bold leading-snug"
           style={{
             background: t.tone === 'error' ? '#FDE6E4' : t.tone === 'info' ? '#E8F2FE' : '#E6F6EC',
             color: t.tone === 'error' ? '#A32D27' : t.tone === 'info' ? '#1E5394' : '#1F6B43',

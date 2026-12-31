@@ -491,12 +491,12 @@ export default function TasksPage() {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-none">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search tasks..." className="clay-input pl-8 pr-3 py-1.5 text-[12.5px] w-48" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search tasks..." className="clay-input pl-8 pr-3 py-2 sm:py-1.5 text-[12.5px] w-full sm:w-48" />
           </div>
-          <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="clay-input px-3 py-1.5 text-[12.5px]">
+          <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="clay-input px-3 py-2 sm:py-1.5 text-[12.5px] w-full sm:w-auto">
             <option value="all">All priorities</option>
             <option value="urgent">Urgent</option>
             <option value="high">High</option>

@@ -298,16 +298,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-full pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         {/* Top Bar */}
-        <header className="h-[60px] sm:h-[68px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0 bg-canvas/90 z-10">
+        <header className="h-[60px] sm:h-[68px] px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3.5 shrink-0 bg-canvas/95 backdrop-blur-sm z-10 border-b border-[rgba(60,48,92,0.05)] sm:border-b-0">
           <div className="flex items-center gap-2 flex-1 min-w-0 max-w-lg">
             {/* Mobile Hamburger Button */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="w-10 h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#5B43C4] shrink-0 lg:hidden"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#5B43C4] shrink-0 lg:hidden"
             >
-              <Menu size={19} />
+              <Menu size={18} />
             </button>
             {sidebarCollapsed && (
               <motion.button
@@ -325,10 +325,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {/* Recessed Search Bar */}
             <button
               onClick={() => setSearchOpen(true)}
-              className="clay-input flex items-center gap-2 px-3 sm:px-4 py-2 flex-1 min-w-0 text-left text-[13px] sm:text-[13.5px] text-ink-muted hover:bg-white transition-colors"
+              className="clay-input h-9 sm:h-10 flex items-center gap-2 px-3 sm:px-4 flex-1 min-w-0 text-left text-[13px] sm:text-[13.5px] text-ink-muted hover:bg-white transition-colors"
             >
-              <Search size={15} className="shrink-0" />
-              <span className="flex-1 truncate">Search LIFE OS...</span>
+              <Search size={14} className="shrink-0" />
+              <span className="flex-1 truncate sm:hidden">Search…</span>
+              <span className="flex-1 truncate hidden sm:inline">Search LIFE OS...</span>
               <kbd className="hidden md:inline-block px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-white/80 text-ink-secondary">
                 Ctrl+K
               </kbd>
@@ -336,14 +337,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <motion.button
               type="button"
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => setQuickAddOpen(true)}
-              className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold"
+              className="clay-btn-primary w-9 h-9 sm:w-auto sm:h-10 inline-flex items-center justify-center gap-1.5 sm:px-4 text-[13px] font-bold shrink-0"
               title="Quick Capture (Ctrl+Shift+N)"
+              aria-label="Quick Add"
             >
               <Plus size={16} strokeWidth={2.5} />
               <span className="hidden md:inline">Quick Add</span>
@@ -351,30 +353,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <button
               onClick={() => navigate('/settings?tab=sync')}
-              className={`w-10 h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#1F6B43] ${autoSyncing ? 'animate-pulse' : ''}`}
+              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#1F6B43] shrink-0 ${autoSyncing ? 'animate-pulse' : ''}`}
               title="Local Wi-Fi Sync"
               aria-label="Open Sync Settings"
             >
-              <Wifi size={17} />
+              <Wifi size={16} />
             </button>
 
             <button
               onClick={() => navigate('/ai-assistant')}
-              className="w-10 h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#6B52D6]"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#6B52D6] shrink-0"
               title="LIFE OS AI (Ctrl+J)"
               aria-label="Open AI Assistant"
             >
-              <Sparkles size={18} />
+              <Sparkles size={16} />
             </button>
 
             <div className="relative">
               <button
                 onClick={() => setNotifOpen((v) => !v)}
-                className="w-10 h-10 rounded-full clay-btn-secondary flex items-center justify-center text-ink-secondary relative"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full clay-btn-secondary flex items-center justify-center text-ink-secondary relative shrink-0"
                 title="Notifications"
                 aria-label="Notifications"
               >
-                <Bell size={18} />
+                <Bell size={16} />
                 {unreadCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#D85A8B] text-white text-[10px] font-bold flex items-center justify-center">
                     {unreadCount}
@@ -382,7 +384,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               {notifOpen && (
-                <div className="fixed right-6 top-16 w-80 clay-card p-4 z-50" style={{ borderRadius: 20 }}>
+                <div className="fixed left-4 right-4 sm:left-auto sm:right-6 top-[68px] sm:w-80 clay-card p-4 z-50" style={{ borderRadius: 20 }}>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[14px] font-extrabold text-ink">Notifications</span>
                     <button
@@ -449,7 +451,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Scrollable Workspace Content */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-6 pb-6 pt-1">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-6 pb-8 pt-2 sm:pt-1">
           {children}
         </main>
       </div>
