@@ -197,64 +197,6 @@
     }
   }
 
-  function renderReleasesFeed(releases) {
-    const container = document.getElementById('releases-list');
-    if (!container) return;
-
-    const visible = releases.slice(0, 8);
-    if (visible.length === 0) {
-      container.innerHTML = '<div class="releases-loading">No published releases found yet.</div>';
-      return;
-    }
-
-    container.innerHTML = visible
-      .map((rel) => {
-        const isMobile = /^mobile-/i.test(rel.tag_name || '') || (findMobileAsset(rel) && !findDesktopAssets(rel).exe);
-        const ver = displayVersion(rel.tag_name);
-        const { exe, msi } = findDesktopAssets(rel);
-        const apk = findMobileAsset(rel);
-        const badgeClass = isMobile ? 'pill-mint' : 'pill-lavender';
-        const badgeLabel = isMobile ? 'Android' : 'Windows';
-
-        const buttons = [];
-        if (exe) {
-          buttons.push(
-            `<a class="clay-btn clay-btn-primary btn-sm" href="${escapeHtml(exe.browser_download_url)}" target="_blank" rel="noopener noreferrer">.exe (${formatBytes(exe.size)})</a>`,
-          );
-        }
-        if (msi && !exe) {
-          buttons.push(
-            `<a class="clay-btn clay-btn-primary btn-sm" href="${escapeHtml(msi.browser_download_url)}" target="_blank" rel="noopener noreferrer">.msi (${formatBytes(msi.size)})</a>`,
-          );
-        }
-        if (apk) {
-          buttons.push(
-            `<a class="clay-btn clay-btn-mint btn-sm" href="${escapeHtml(apk.browser_download_url)}" target="_blank" rel="noopener noreferrer">.apk (${formatBytes(apk.size)})</a>`,
-          );
-        }
-        if (buttons.length === 0) {
-          buttons.push(
-            `<a class="clay-btn clay-btn-secondary btn-sm" href="${escapeHtml(rel.html_url || RELEASES_PAGE)}" target="_blank" rel="noopener noreferrer">View Release</a>`,
-          );
-        }
-
-        return `
-          <div class="release-row">
-            <div class="release-row-info">
-              <div class="release-row-title">
-                <span>${escapeHtml(rel.name || rel.tag_name)}</span>
-                <span class="pill pill-xs ${badgeClass}">${badgeLabel}</span>
-                <span class="pill pill-xs pill-sky mono">${escapeHtml(ver)}</span>
-              </div>
-              <div class="release-row-meta">Published ${escapeHtml(formatDate(rel.published_at))} · Tag <code>${escapeHtml(rel.tag_name)}</code></div>
-            </div>
-            <div class="release-row-actions">${buttons.join('')}</div>
-          </div>
-        `;
-      })
-      .join('');
-  }
-
   async function loadReleases() {
     const refreshBtn = document.getElementById('refresh-releases-btn');
     const fallbackNote = document.getElementById('api-fallback-note');
@@ -300,8 +242,6 @@
       if (pill) {
         pill.innerHTML = `<span class="status-dot"></span>${escapeHtml(summary)}`;
       }
-
-      renderReleasesFeed(all);
     } catch {
       if (fallbackNote) fallbackNote.classList.remove('hidden');
       setText('desktop-version-pill', 'Latest');
@@ -310,16 +250,6 @@
       setText('hero-mobile-meta', 'Open GitHub Releases');
       const pill = document.getElementById('hero-status-pill');
       if (pill) pill.innerHTML = '<span class="status-dot"></span>Downloads on GitHub Releases';
-
-      const container = document.getElementById('releases-list');
-      if (container) {
-        container.innerHTML = `
-          <div class="releases-loading">
-            Live feed temporarily unavailable.
-            <a class="text-link" href="${RELEASES_PAGE}" target="_blank" rel="noopener noreferrer">Open GitHub Releases</a>
-          </div>
-        `;
-      }
     } finally {
       if (refreshBtn) refreshBtn.classList.remove('spinning');
     }
