@@ -20,11 +20,18 @@ import {
   RefreshCw,
   DownloadCloud,
   Wifi,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
+  Copy,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { api, formatBytes, isTauri } from '@/services/api';
 import { triggerMobileUpdateModal, type MobileUpdateInfo } from '@/components/UpdateBanner';
 import { useAppStore } from '@/stores/appStore';
-import { PageHeader, StatusPill } from '@/components/ui/Clay';
+import { PageHeader, SegmentedControl, StatusPill, ToggleRow, formatDisplayDate } from '@/components/ui/Clay';
 import { SyncPanel } from '@/components/SyncPanel';
 
 interface ApiKeyRow {
@@ -89,6 +96,16 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState('');
   const [foundUpdate, setFoundUpdate] = useState<MobileUpdateInfo | null>(null);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [copiedPath, setCopiedPath] = useState(false);
+  const [savedFlag, setSavedFlag] = useState(false);
+
+  const savePref = async (key: string, value: string) => {
+    await setSetting(key, value);
+    setSavedFlag(true);
+    window.setTimeout(() => setSavedFlag(false), 1800);
+  };
 
   useEffect(() => { setTab(initialTab); }, [initialTab]);
 
@@ -117,7 +134,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
     <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
       <PageHeader title="Settings & System" subtitle="Preferences, pastel clay themes, local storage, encrypted backups & privacy dashboard" />
 
-      <div className="mobile-scroll-pills">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-2 pr-4 sm:pr-0 pb-0.5 sm:flex-wrap">
         {[
           { id: 'general', label: 'General', icon: SettingsIcon },
           { id: 'appearance', label: 'Appearance', icon: Palette },
@@ -130,7 +147,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
           <button
             key={t.id}
             onClick={() => setTab(t.id as never)}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
+            className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
           >
             <t.icon size={14} /> {t.label}
           </button>
@@ -138,51 +155,96 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
       </div>
 
       {tab === 'general' && (
-        <div className="clay-card p-6 space-y-4 max-w-2xl">
-          <h2 className="text-[17px] font-extrabold text-ink">General Preferences</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Display Name</label>
-              <input value={settings.user_name || ''} onChange={(e) => void setSetting('user_name', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
+        <div className="clay-card p-5 sm:p-6 space-y-4 max-w-2xl">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[17px] font-extrabold text-ink">General Preferences</h2>
+            {savedFlag && (
+              <StatusPill color="mint" className="text-[11px]">
+                <Check size={12} /> Saved
+              </StatusPill>
+            )}
+          </div>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12px] font-bold text-ink-secondary mb-1">Display Name</label>
+                <input
+                  value={settings.user_name || ''}
+                  onChange={(e) => void savePref('user_name', e.target.value)}
+                  className="clay-input w-full h-10 px-3.5 text-[14px]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-bold text-ink-secondary mb-1">Daily Water Target (ml)</label>
+                <input
+                  type="number"
+                  value={settings.daily_water_target_ml || '2500'}
+                  onChange={(e) => void savePref('daily_water_target_ml', e.target.value)}
+                  className="clay-input w-full h-10 px-3.5 text-[14px] tabular-nums"
+                />
+              </div>
             </div>
-            <div>
-              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Initial Planning Year</label>
-              <input type="number" value={settings.planning_year || '2027'} onChange={(e) => void setSetting('planning_year', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
-            </div>
-            <div>
-              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Currency Symbol</label>
-              <input value={settings.currency_symbol || '₹'} onChange={(e) => void setSetting('currency_symbol', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
-            </div>
-            <div>
-              <label className="block text-[12px] font-bold text-ink-secondary mb-1">Daily Water Target (ml)</label>
-              <input type="number" value={settings.daily_water_target_ml || '2500'} onChange={(e) => void setSetting('daily_water_target_ml', e.target.value)} className="clay-input w-full px-3.5 py-2 text-[14px]" />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[12px] font-bold text-ink-secondary mb-1">Initial Planning Year</label>
+                <input
+                  type="number"
+                  value={settings.planning_year || '2027'}
+                  onChange={(e) => void savePref('planning_year', e.target.value)}
+                  className="clay-input w-full h-10 px-3.5 text-[14px] tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-bold text-ink-secondary mb-1">Currency Symbol</label>
+                <input
+                  value={settings.currency_symbol || '₹'}
+                  onChange={(e) => void savePref('currency_symbol', e.target.value)}
+                  className="clay-input w-full h-10 px-3.5 text-[14px]"
+                />
+              </div>
             </div>
           </div>
-          <label className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
-            <div>
-              <div className="text-[13.5px] font-extrabold text-ink">Enable Gamification (XP & Badges)</div>
-              <div className="text-[12px] text-ink-muted">Hide or show Achievements in the sidebar</div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setSavedFlag(true);
+                toast('Preferences saved!');
+                window.setTimeout(() => setSavedFlag(false), 1800);
+              }}
+              className="clay-btn-primary px-5 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5"
+            >
+              <Check size={14} /> Save Changes
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            <ToggleRow
+              title="Enable Gamification (XP & Badges)"
+              description="Hide or show Achievements in the sidebar"
+              checked={settings.gamification_enabled !== 'false'}
+              onChange={(next) => void savePref('gamification_enabled', String(next))}
+            />
+            <ToggleRow
+              title="Auto-Check for Updates on Launch"
+              description="Checks GitHub Releases only — sends zero personal data"
+              checked={settings.auto_check_updates !== 'false'}
+              onChange={(next) => void savePref('auto_check_updates', String(next))}
+            />
+          </div>
+
+          <div className="p-4 rounded-[14px] bg-lavender-tint/45 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.3.9'}</div>
+              <div className="text-[12px] text-ink-muted mt-0.5">{updateMsg || 'Checks GitHub Releases for newer signed APKs'}</div>
             </div>
-            <input type="checkbox" checked={settings.gamification_enabled !== 'false'} onChange={(e) => void setSetting('gamification_enabled', String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
-          </label>
-          <label className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
-            <div>
-              <div className="text-[13.5px] font-extrabold text-ink">Auto-Check for Updates on Launch</div>
-              <div className="text-[12px] text-ink-muted">Checks static GitHub release manifest only — sends zero personal data</div>
-            </div>
-            <input type="checkbox" checked={settings.auto_check_updates !== 'false'} onChange={(e) => void setSetting('auto_check_updates', String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
-          </label>
-          <div className="p-4 rounded-[14px] bg-lavender-tint/45 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[13px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.3.2'}</div>
-              <div className="text-[12px] text-ink-muted">{updateMsg || 'Checks GitHub Releases for newer signed APKs'}</div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
               {foundUpdate && (
                 <button
                   type="button"
                   onClick={() => triggerMobileUpdateModal(foundUpdate)}
-                  className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5"
+                  className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 w-full sm:w-auto"
                 >
                   <DownloadCloud size={14} /> Update v{foundUpdate.latest_version}
                 </button>
@@ -213,88 +275,132 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
                     setCheckingUpdate(false);
                   }
                 }}
-                className="clay-btn-secondary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5 disabled:opacity-60"
+                className="clay-btn-secondary px-4 py-2 text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 w-full sm:w-auto"
               >
                 <DownloadCloud size={14} /> {checkingUpdate ? 'Checking...' : 'Check for Updates'}
               </button>
             </div>
           </div>
-          <div className="text-[12px] text-ink-muted">Data Root: <span className="font-mono break-all">{storage?.data_root || 'App Local Storage'}</span></div>
+
+          <div className="space-y-1">
+            <label className="block text-[11.5px] font-bold text-ink-muted">Data Root</label>
+            <div className="flex items-center gap-2 p-2.5 rounded-[12px] bg-canvas-alt/70 border border-gray-200/70">
+              <span className="font-mono text-[11.5px] text-ink-secondary flex-1 min-w-0 break-all sm:truncate">
+                {storage?.data_root || 'App Local Storage'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(storage?.data_root || '');
+                  setCopiedPath(true);
+                  toast('Data path copied');
+                  window.setTimeout(() => setCopiedPath(false), 1600);
+                }}
+                aria-label="Copy data path"
+                className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-ink-secondary hover:text-[#6B52D6] shrink-0"
+              >
+                {copiedPath ? <Check size={14} className="text-[#1F6B43]" /> : <Copy size={14} />}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
       {tab === 'appearance' && (
-        <div className="clay-card p-6 space-y-5 max-w-2xl">
-          <h2 className="text-[17px] font-extrabold text-ink">Appearance (Reference Pastel Clay System)</h2>
+        <div className="clay-card p-5 sm:p-6 space-y-5 max-w-2xl">
+          <h2 className="text-[17px] font-extrabold text-ink">Theme &amp; Appearance</h2>
           <div>
-            <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Sidebar & Primary Accent</label>
+            <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Sidebar &amp; Primary Accent</label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { id: 'lavender', label: 'Lavender (Ref)', swatch: '#BFAFDF' },
                 { id: 'peach', label: 'Soft Peach', swatch: '#F2B5A7' },
                 { id: 'mint', label: 'Sage Mint', swatch: '#A9D9BE' },
                 { id: 'sky', label: 'Pastel Sky', swatch: '#AECDF4' },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => void setSetting('theme_accent', t.id)}
-                  className={`p-3 rounded-[16px] text-left transition-all ${settings.theme_accent === t.id ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/40' : 'bg-canvas-alt/65 hover:bg-canvas-alt'}`}
-                >
-                  <div className="w-full h-9 rounded-[10px] mb-2" style={{ background: t.swatch, boxShadow: 'var(--shadow-clay-icon)' }} />
-                  <div className="text-[12.5px] font-extrabold text-ink">{t.label}</div>
-                </button>
-              ))}
+              ].map((t) => {
+                const selected = (settings.theme_accent || 'lavender') === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => void setSetting('theme_accent', t.id)}
+                    className={`relative p-3 rounded-[16px] text-left transition-all border-2 ${
+                      selected
+                        ? 'border-[#6B52D6] bg-lavender-tint/40 shadow-sm'
+                        : 'border-gray-200/80 bg-canvas-alt/55 hover:bg-canvas-alt'
+                    }`}
+                  >
+                    {selected && (
+                      <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-[#6B52D6] text-white flex items-center justify-center shadow-sm">
+                        <Check size={11} strokeWidth={3} />
+                      </span>
+                    )}
+                    <div className="w-full h-9 rounded-[10px] mb-2" style={{ background: t.swatch, boxShadow: 'var(--shadow-clay-icon)' }} />
+                    <div className="text-[12px] font-extrabold text-ink truncate">{t.label}</div>
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div>
             <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Sidebar &amp; Profile Avatar</label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               {[
                 { id: 'boy', label: 'Boy Planner', img: '/assets/avatar-boy.png' },
                 { id: 'girl', label: 'Girl Planner', img: '/assets/avatar-girl.png' },
                 { id: 'initial', label: 'Letter Initial', img: '' },
-              ].map((av) => (
-                <button
-                  key={av.id}
-                  onClick={() => void setSetting('profile_avatar', av.id)}
-                  className={`p-3 rounded-[16px] text-center transition-all flex flex-col items-center gap-2 ${
-                    (settings.profile_avatar || 'boy') === av.id
-                      ? 'ring-2 ring-[#6B52D6] bg-lavender-tint/40'
-                      : 'bg-canvas-alt/65 hover:bg-canvas-alt'
-                  }`}
-                >
-                  {av.img ? (
-                    <img src={av.img} alt={av.label} className="w-12 h-12 rounded-[14px] object-cover shadow-sm" />
-                  ) : (
-                    <div
-                      className="w-12 h-12 rounded-[14px] flex items-center justify-center text-[18px] font-extrabold text-white"
-                      style={{ background: 'linear-gradient(145deg, #8B73E8, #6B52D6)' }}
-                    >
-                      {(settings.user_name || 'F').charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <span className="text-[12px] font-extrabold text-ink">{av.label}</span>
-                </button>
-              ))}
+              ].map((av) => {
+                const selected = (settings.profile_avatar || 'boy') === av.id;
+                return (
+                  <button
+                    key={av.id}
+                    type="button"
+                    onClick={() => void setSetting('profile_avatar', av.id)}
+                    className={`relative p-2.5 sm:p-3 rounded-[16px] text-center transition-all flex flex-col items-center gap-2 border-2 ${
+                      selected
+                        ? 'border-[#6B52D6] bg-lavender-tint/40 shadow-sm'
+                        : 'border-gray-200/80 bg-canvas-alt/55 hover:bg-canvas-alt'
+                    }`}
+                  >
+                    {selected && (
+                      <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#6B52D6] text-white flex items-center justify-center shadow-sm">
+                        <Check size={10} strokeWidth={3} />
+                      </span>
+                    )}
+                    {av.img ? (
+                      <img src={av.img} alt={av.label} className="w-11 h-11 sm:w-12 sm:h-12 rounded-[14px] object-cover shadow-sm" />
+                    ) : (
+                      <div
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-[14px] flex items-center justify-center text-[18px] font-extrabold text-white"
+                        style={{ background: 'linear-gradient(145deg, #8B73E8, #6B52D6)' }}
+                      >
+                        {(settings.user_name || 'F').charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <span className="text-[11px] sm:text-[12px] font-extrabold text-ink leading-tight">{av.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div>
             <label className="block text-[12.5px] font-bold text-ink-secondary mb-2">Font Scale</label>
-            <div className="flex gap-2">
-              {(['compact', 'default', 'large'] as const).map((sc) => (
-                <button key={sc} onClick={() => void setSetting('font_scale', sc)} className={`px-4 py-1.5 rounded-full text-[12.5px] font-bold capitalize ${settings.font_scale === sc ? 'clay-btn-primary' : 'clay-btn-secondary'}`}>
-                  {sc}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              value={(settings.font_scale || 'default') as 'compact' | 'default' | 'large'}
+              onChange={(sc) => void setSetting('font_scale', sc)}
+              options={[
+                { id: 'compact', label: 'Compact' },
+                { id: 'default', label: 'Default' },
+                { id: 'large', label: 'Large' },
+              ]}
+            />
           </div>
-          <label className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
-            <div>
-              <div className="text-[13.5px] font-extrabold text-ink">Reduced Motion</div>
-              <div className="text-[12px] text-ink-muted">Disable spring animations including Goal Mountain climber</div>
-            </div>
-            <input type="checkbox" checked={settings.reduced_motion === 'true'} onChange={(e) => void setSetting('reduced_motion', String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
-          </label>
+          <ToggleRow
+            title="Reduced Motion"
+            description="Disable spring animations including Goal Mountain climber"
+            checked={settings.reduced_motion === 'true'}
+            onChange={(next) => void setSetting('reduced_motion', String(next))}
+          />
         </div>
       )}
 
@@ -473,41 +579,83 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
                 }
               }}
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                <select
-                  value={keyForm.provider}
-                  onChange={(e) => {
-                    const p = PROVIDER_PRESETS.find((x) => x.id === e.target.value) || PROVIDER_PRESETS[0];
-                    setKeyForm({ ...keyForm, provider: p.id, base_url: p.base_url, model_name: p.model_name });
-                  }}
-                  className="clay-input px-3 py-2 text-[13px] font-bold"
-                >
-                  {PROVIDER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-                <input
-                  value={keyForm.label}
-                  onChange={(e) => setKeyForm({ ...keyForm, label: e.target.value })}
-                  placeholder="Label (e.g., Gemini Key #1)"
-                  className="clay-input px-3 py-2 text-[13px]"
-                />
-                <input
-                  required
-                  type="password"
-                  value={keyForm.api_key}
-                  onChange={(e) => setKeyForm({ ...keyForm, api_key: e.target.value })}
-                  placeholder="Paste secret API key..."
-                  className="clay-input px-3 py-2 text-[13px] font-mono lg:col-span-2"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-bold text-ink-secondary mb-1">Provider</label>
+                  <select
+                    value={keyForm.provider}
+                    onChange={(e) => {
+                      const p = PROVIDER_PRESETS.find((x) => x.id === e.target.value) || PROVIDER_PRESETS[0];
+                      setKeyForm({ ...keyForm, provider: p.id, base_url: p.base_url, model_name: p.model_name });
+                      if (p.id === 'custom') setAdvancedOpen(true);
+                    }}
+                    className="clay-input w-full h-10 px-3 text-[13px] font-bold"
+                  >
+                    {PROVIDER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-bold text-ink-secondary mb-1">Key Label</label>
+                  <input
+                    value={keyForm.label}
+                    onChange={(e) => setKeyForm({ ...keyForm, label: e.target.value })}
+                    placeholder="e.g., Gemini Key #1"
+                    className="clay-input w-full h-10 px-3 text-[13px]"
+                  />
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                <div className="flex gap-1.5 lg:col-span-2">
+
+              <div>
+                <label className="block text-[12px] font-bold text-ink-secondary mb-1">API Key</label>
+                <div className="relative flex items-center">
+                  <input
+                    required
+                    type={showApiKey ? 'text' : 'password'}
+                    value={keyForm.api_key}
+                    onChange={(e) => setKeyForm({ ...keyForm, api_key: e.target.value })}
+                    placeholder="Paste secret API key..."
+                    className={`clay-input w-full h-10 pl-3 pr-20 text-[13px] ${keyForm.api_key ? 'font-mono' : ''}`}
+                  />
+                  <div className="absolute right-1.5 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const txt = await navigator.clipboard.readText();
+                          if (txt) setKeyForm((prev) => ({ ...prev, api_key: txt.trim() }));
+                        } catch {
+                          toast('Clipboard paste unavailable', 'info');
+                        }
+                      }}
+                      title="Paste API key"
+                      aria-label="Paste API key"
+                      className="w-7 h-7 rounded-lg hover:bg-white flex items-center justify-center text-ink-muted hover:text-[#6B52D6]"
+                    >
+                      <ClipboardPaste size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      title={showApiKey ? 'Hide key' : 'Show key'}
+                      aria-label={showApiKey ? 'Hide key' : 'Show key'}
+                      className="w-7 h-7 rounded-lg hover:bg-white flex items-center justify-center text-ink-muted hover:text-[#6B52D6]"
+                    >
+                      {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-bold text-ink-secondary mb-1">Model</label>
+                <div className="flex gap-2">
                   <input
                     required
                     list="add-key-models"
                     value={keyForm.model_name}
                     onChange={(e) => setKeyForm({ ...keyForm, model_name: e.target.value })}
-                    placeholder="Model (click Fetch Models to pick live)"
-                    className="clay-input flex-1 px-3 py-2 text-[13px] font-mono min-w-0"
+                    placeholder="Select or type model ID"
+                    className={`clay-input flex-1 min-w-0 h-10 px-3 text-[13px] ${keyForm.model_name ? 'font-mono' : ''}`}
                   />
                   <datalist id="add-key-models">
                     {formModels.map((m) => <option key={m} value={m} />)}
@@ -534,22 +682,41 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
                         setLoadingFormModels(false);
                       }
                     }}
-                    className="clay-btn-secondary px-3 py-2 text-[12px] font-bold shrink-0 disabled:opacity-50"
+                    className="bg-white border border-gray-200 shadow-sm rounded-[14px] px-3 h-10 text-[12px] font-bold text-ink inline-flex items-center gap-1.5 shrink-0 hover:bg-lavender-tint/40 disabled:opacity-50 whitespace-nowrap"
                   >
+                    <RefreshCw size={13} className={loadingFormModels ? 'animate-spin' : ''} />
                     {loadingFormModels ? 'Loading...' : 'Fetch Models'}
                   </button>
                 </div>
-                <input
-                  required
-                  value={keyForm.base_url}
-                  onChange={(e) => setKeyForm({ ...keyForm, base_url: e.target.value })}
-                  placeholder="Base URL (https://...)"
-                  className="clay-input px-3 py-2 text-[13px] font-mono"
-                />
-                <button type="submit" className="clay-btn-primary px-4 py-2 text-[13px] font-bold inline-flex items-center justify-center gap-1.5">
-                  <Plus size={15} /> Add Key to Rotation
-                </button>
               </div>
+
+              {/* Collapsible Advanced Options (Base URL) */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[12px] font-bold text-ink-secondary hover:text-[#6B52D6]"
+                >
+                  {advancedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  Advanced Options
+                </button>
+                {(advancedOpen || keyForm.provider === 'custom') && (
+                  <div className="mt-2">
+                    <label className="block text-[12px] font-bold text-ink-secondary mb-1">Base URL (Endpoint)</label>
+                    <input
+                      required
+                      value={keyForm.base_url}
+                      onChange={(e) => setKeyForm({ ...keyForm, base_url: e.target.value })}
+                      placeholder="https://api.example.com/v1"
+                      className="clay-input w-full h-10 px-3 text-[12.5px] font-mono"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <button type="submit" className="clay-btn-primary w-full sm:w-auto px-5 py-2.5 text-[13px] font-bold inline-flex items-center justify-center gap-1.5">
+                <Plus size={15} /> Add Key to Rotation
+              </button>
               {formModels.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <span className="text-[11.5px] font-bold text-ink-muted">Live models from key:</span>
@@ -566,7 +733,13 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
 
             {/* Rotation Queue List */}
             {apiKeys.length === 0 ? (
-              <p className="text-[13px] text-ink-muted py-4 text-center">No external API keys added. Add multiple keys above to enable automatic failover rotation.</p>
+              <div className="rounded-[16px] border border-dashed border-[rgba(107,82,214,0.28)] bg-canvas-alt/40 px-4 py-8 text-center space-y-2">
+                <div className="w-10 h-10 rounded-[12px] bg-lavender-tint text-lavender-dark flex items-center justify-center mx-auto">
+                  <KeyRound size={18} />
+                </div>
+                <p className="text-[13px] font-bold text-ink">No external API keys added</p>
+                <p className="text-[12px] text-ink-muted">Add one or more keys above to enable automatic failover rotation.</p>
+              </div>
             ) : (
               <div className="space-y-2.5">
                 {apiKeys.map((k, idx) => {
@@ -727,20 +900,24 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
           </div>
 
           {/* AI Data Permissions */}
-          <div className="clay-card p-6 space-y-4 max-w-3xl">
+          <div className="clay-card p-5 sm:p-6 space-y-3 max-w-3xl">
             <h2 className="text-[17px] font-extrabold text-ink">AI Data Permissions</h2>
             <p className="text-[12.5px] text-ink-muted">Choose what LIFE OS AI is allowed to include as helpful context when you chat.</p>
-            {[
-              { key: 'ai_access_notes', label: 'Allow AI to reference non-excluded Notes' },
-              { key: 'ai_access_finance', label: 'Allow AI Finance Analyst summaries' },
-              { key: 'ai_access_journal', label: 'Allow AI to read journal entries marked AI-Allowed' },
-              { key: 'ai_memory_enabled', label: 'Enable saved AI memory preferences' },
-            ].map((opt) => (
-              <label key={opt.key} className="flex items-center justify-between p-3.5 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
-                <span className="text-[13px] font-bold text-ink">{opt.label}</span>
-                <input type="checkbox" checked={settings[opt.key] === 'true'} onChange={(e) => void setSetting(opt.key, String(e.target.checked))} className="w-4 h-4 accent-[#6B52D6]" />
-              </label>
-            ))}
+            <div className="space-y-2">
+              {[
+                { key: 'ai_access_notes', label: 'Allow AI to reference non-excluded Notes' },
+                { key: 'ai_access_finance', label: 'Allow AI Finance Analyst summaries' },
+                { key: 'ai_access_journal', label: 'Allow AI to read journal entries marked AI-Allowed' },
+                { key: 'ai_memory_enabled', label: 'Enable saved AI memory preferences' },
+              ].map((opt) => (
+                <ToggleRow
+                  key={opt.key}
+                  title={opt.label}
+                  checked={settings[opt.key] === 'true'}
+                  onChange={(next) => void setSetting(opt.key, String(next))}
+                />
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -795,7 +972,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
               {audit.map((a) => (
                 <div key={a.id} className="flex items-center justify-between text-[12px] p-2 rounded-[10px] bg-canvas-alt/55">
                   <span className="font-bold text-ink">{a.action} <span className="text-ink-muted font-normal">({a.actor} · {a.entity_type})</span></span>
-                  <span className="text-ink-muted font-mono text-[11px]">{a.created_at}</span>
+                  <span className="text-ink-muted text-[11px] whitespace-nowrap shrink-0">{formatDisplayDate(a.created_at)}</span>
                 </div>
               ))}
             </div>

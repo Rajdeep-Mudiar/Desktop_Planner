@@ -15,10 +15,13 @@ import {
   AlertTriangle,
   KeyRound,
   Settings,
+  ChevronDown,
+  ChevronUp,
+  MessageSquare,
 } from 'lucide-react';
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
-import { PageHeader, StatusPill } from '@/components/ui/Clay';
+import { PageHeader, SegmentedControl, StatusPill, formatDisplayDate } from '@/components/ui/Clay';
 
 interface Conv {
   id: string;
@@ -84,6 +87,7 @@ export default function AiAssistantPage() {
   const [memContent, setMemContent] = useState('');
   const [toolHistory, setToolHistory] = useState<Array<{ id: string; tool_name: string; arguments_json: string; approved: boolean; result_summary: string; created_at: string }>>([]);
   const [resolvedTools, setResolvedTools] = useState<Record<string, string>>({});
+  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const loadConvs = useCallback(async () => {
@@ -222,48 +226,73 @@ export default function AiAssistantPage() {
         }
       />
 
-      {/* Tabs */}
-      <div className="mobile-scroll-pills">
-        {[
-          { id: 'chat', label: 'Chat', icon: Sparkles },
-          { id: 'memory', label: 'AI Memory', icon: Brain },
-          { id: 'tools', label: 'Tool Audit Log', icon: History },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as never)}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
-          >
-            <t.icon size={14} /> {t.label}
-          </button>
-        ))}
+      {/* Unified Segmented Navigation Tabs */}
+      <div className="overflow-x-auto no-scrollbar pr-4 sm:pr-0">
+        <SegmentedControl
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: 'chat', label: 'Chat', icon: Sparkles },
+            { id: 'memory', label: 'AI Memory', icon: Brain },
+            { id: 'tools', label: 'Tool Audit Log', icon: History },
+          ]}
+        />
       </div>
 
       {tab === 'chat' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[560px]">
-          {/* Conversations Rail */}
-          <div className="clay-card p-3.5 lg:col-span-3 flex flex-col gap-3 max-h-[620px]">
-            <button onClick={() => { setActiveConvId(null); setMessages([]); }} className="clay-btn-primary w-full py-2 text-[13px] font-bold inline-flex items-center justify-center gap-1.5">
-              <Plus size={15} /> New Chat
-            </button>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[520px]">
+          {/* Conversations Rail (Collapsible accordion on mobile) */}
+          <div className="clay-card p-3.5 lg:col-span-3 flex flex-col gap-2.5 lg:max-h-[620px]">
+            <div className="flex items-center gap-2 lg:flex-col lg:items-stretch">
+              <button
+                type="button"
+                onClick={() => setMobileHistoryOpen((v) => !v)}
+                className="lg:hidden flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-[12px] bg-canvas-alt/70 text-[12.5px] font-bold text-ink"
+              >
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <MessageSquare size={14} className="text-[#6B52D6] shrink-0" />
+                  Chat History ({convs.length})
+                </span>
+                {mobileHistoryOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveConvId(null);
+                  setMessages([]);
+                  setMobileHistoryOpen(false);
+                }}
+                className="clay-btn-primary px-4 lg:w-full py-2 text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap"
+              >
+                <Plus size={15} /> New Chat
+              </button>
+            </div>
 
-            <div className="space-y-1.5 flex-1 overflow-y-auto">
+            <div className={`${mobileHistoryOpen ? 'block' : 'hidden'} lg:block space-y-1.5 flex-1 overflow-y-auto max-h-56 lg:max-h-none`}>
               {convs.length === 0 ? (
-                <p className="text-[12px] text-ink-muted text-center py-6">No saved chats yet.</p>
+                <p className="text-[12px] text-ink-muted text-center py-4 lg:py-6">No saved chats yet.</p>
               ) : (
                 convs.map((c) => (
-                  <div key={c.id} className={`flex items-center gap-1 p-2.5 rounded-[12px] transition-colors ${activeConvId === c.id ? 'bg-lavender-tint' : 'bg-canvas-alt/55 hover:bg-lavender-tint/50'}`}>
-                    <button onClick={() => setActiveConvId(c.id)} className="flex-1 text-left min-w-0">
+                  <div key={c.id} className={`flex items-center gap-1.5 p-2.5 rounded-[12px] transition-colors ${activeConvId === c.id ? 'bg-lavender-tint' : 'bg-canvas-alt/55 hover:bg-lavender-tint/50'}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveConvId(c.id);
+                        setMobileHistoryOpen(false);
+                      }}
+                      className="flex-1 text-left min-w-0"
+                    >
                       <div className="text-[12.5px] font-extrabold text-ink truncate">{c.title}</div>
-                      <div className="text-[10.5px] text-ink-muted truncate">{c.model}</div>
+                      <div className="text-[10.5px] text-ink-muted truncate font-mono">{c.model}</div>
                     </button>
                     <button
+                      type="button"
                       onClick={async () => {
                         await api('delete_ai_conversation', { id: c.id });
                         if (activeConvId === c.id) { setActiveConvId(null); setMessages([]); }
                         await loadConvs();
                       }}
-                      className="text-ink-muted hover:text-[#A32D27] p-1"
+                      className="text-ink-muted hover:text-[#A32D27] p-1 shrink-0"
                       aria-label="Delete chat"
                     >
                       <Trash2 size={13} />
@@ -275,36 +304,36 @@ export default function AiAssistantPage() {
           </div>
 
           {/* Chat Pane */}
-          <div className="clay-card p-4 lg:col-span-9 flex flex-col max-h-[620px]">
-            {/* Role Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[rgba(60,48,92,0.08)]">
-              <div className="flex flex-wrap items-center gap-1.5">
+          <div className="clay-card p-3.5 sm:p-4 lg:col-span-9 flex flex-col max-h-[620px]">
+            {/* Scrollable Persona Pills */}
+            <div className="pb-3 border-b border-[rgba(60,48,92,0.08)]">
+              <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1.5 pr-4">
                 {MODES.map((m) => (
                   <button
                     key={m.id}
+                    type="button"
                     onClick={() => setMode(m.id)}
-                    className={`px-3 py-1 rounded-full text-[11.5px] font-bold ${mode === m.id ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-muted hover:text-ink'}`}
+                    className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      mode === m.id ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-muted hover:text-ink'
+                    }`}
                   >
                     {m.label}
                   </button>
                 ))}
               </div>
-              <StatusPill color="lavender">
-                <KeyRound size={12} /> Key Rotation ({activeKeyCount} active)
-              </StatusPill>
             </div>
 
-            {activeKeyCount === 0 && (
-              <div className="my-3 p-3.5 rounded-[14px] bg-peach-tint text-peach-dark text-[12.5px] font-bold flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2">
-                  <AlertTriangle size={16} className="shrink-0" />
-                  <span>Add a Gemini, OpenRouter, Groq, or OpenAI API key to start chatting.</span>
+            {activeKeyCount === 0 && messages.length > 0 && (
+              <div className="my-2.5 p-3 rounded-[14px] bg-peach-tint text-peach-dark text-[12px] font-bold flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <AlertTriangle size={15} className="shrink-0" />
+                  <span className="truncate">No active API keys — add one to continue chatting.</span>
                 </span>
                 <button
                   onClick={() => navigate('/settings?tab=ai')}
-                  className="clay-btn-primary px-3 py-1.5 text-[11.5px] font-bold inline-flex items-center gap-1"
+                  className="clay-btn-primary px-3 py-1 text-[11px] font-bold shrink-0 whitespace-nowrap"
                 >
-                  <KeyRound size={12} /> Add API Key
+                  Manage
                 </button>
               </div>
             )}
@@ -422,7 +451,7 @@ export default function AiAssistantPage() {
                 e.preventDefault();
                 void handleSend();
               }}
-              className="flex items-end gap-2.5 pt-3 border-t border-[rgba(60,48,92,0.08)]"
+              className="flex items-end gap-2 pt-3 border-t border-[rgba(60,48,92,0.08)]"
             >
               <textarea
                 rows={1}
@@ -430,7 +459,7 @@ export default function AiAssistantPage() {
                 onChange={(e) => {
                   setInput(e.target.value);
                   e.currentTarget.style.height = 'auto';
-                  e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 160)}px`;
+                  e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 140)}px`;
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
@@ -438,13 +467,21 @@ export default function AiAssistantPage() {
                     void handleSend();
                   }
                 }}
-                placeholder={`Ask LIFE OS AI (${activeKeyCount} active key${activeKeyCount === 1 ? '' : 's'}) · Shift+Enter for new line`}
-                className="clay-input flex-1 px-4 py-2.5 text-[14px] resize-none leading-relaxed max-h-40 overflow-y-auto"
+                placeholder="Ask LIFE OS AI..."
+                className="clay-input flex-1 min-w-0 px-3.5 py-2.5 text-[13.5px] resize-none leading-snug max-h-36 overflow-y-auto"
+                style={{ overflowY: input.includes('\n') ? 'auto' : 'hidden' }}
               />
-              <button type="submit" disabled={sending || !input.trim()} className="clay-btn-primary px-5 py-2.5 inline-flex items-center gap-1.5 text-[13.5px] font-bold shrink-0">
-                <Send size={15} /> {sending ? 'Sending...' : 'Send'}
+              <button
+                type="submit"
+                disabled={sending || activeKeyCount === 0 || !input.trim()}
+                className="clay-btn-primary h-[42px] px-4 sm:px-5 inline-flex items-center justify-center gap-1.5 text-[13px] font-bold shrink-0 whitespace-nowrap disabled:opacity-45"
+              >
+                <Send size={14} /> <span className="hidden sm:inline">{sending ? 'Sending...' : 'Send'}</span>
               </button>
             </form>
+            <div className="hidden sm:block text-[10.5px] text-ink-muted mt-1.5 pl-1">
+              Shift+Enter for new line
+            </div>
           </div>
         </div>
       )}
@@ -494,7 +531,7 @@ export default function AiAssistantPage() {
                 <div>
                   <div className="text-[13px] font-extrabold text-ink">{h.tool_name}</div>
                   <div className="text-[12px] text-ink-secondary">{h.result_summary}</div>
-                  <div className="text-[10.5px] text-ink-muted">{h.created_at}</div>
+                  <div className="text-[10.5px] text-ink-muted">{formatDisplayDate(h.created_at)}</div>
                 </div>
                 <StatusPill color={h.approved ? 'mint' : 'peach'}>{h.approved ? 'Approved' : 'Blocked/Declined'}</StatusPill>
               </div>

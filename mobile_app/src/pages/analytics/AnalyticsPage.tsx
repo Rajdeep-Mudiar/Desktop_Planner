@@ -5,6 +5,7 @@ import {
   AreaChart,
   Bar,
   BarChart,
+  CartesianGrid,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -23,6 +24,7 @@ import {
   Printer,
   Repeat,
   Smile,
+  Target,
   Timer,
   Wallet,
   type LucideIcon,
@@ -30,7 +32,15 @@ import {
 import { api, formatMoney, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { PastelColor } from '@/types';
-import { PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import {
+  CompactEmptyState,
+  PageHeader,
+  PastelBar,
+  SegmentedControl,
+  SquircleIcon,
+  StatusPill,
+  formatDisplayDate,
+} from '@/components/ui/Clay';
 
 interface Report {
   window_days: number;
@@ -136,6 +146,11 @@ export default function AnalyticsPage() {
     [rep],
   );
 
+  const hasSleepData = useMemo(
+    () => (rep?.daily_trend ?? []).some((d) => (d.sleep_hours ?? 0) > 0),
+    [rep],
+  );
+
   const kpis: Array<{
     label: string;
     val: string | number;
@@ -237,62 +252,81 @@ export default function AnalyticsPage() {
   };
 
   return (
-    <div className="space-y-5 max-w-[1440px] mx-auto">
+    <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Analytics & Reports"
-        subtitle={rep ? `Live data from ${rep.since} to ${rep.until}` : 'Aggregated directly from your local database'}
+        subtitle={
+          rep
+            ? `Live data from ${formatDisplayDate(rep.since)} to ${formatDisplayDate(rep.until)}`
+            : 'Aggregated directly from your local database'
+        }
         actions={
-          <div className="no-print flex flex-wrap items-center gap-2.5">
-            <div className="flex bg-canvas-alt p-1 rounded-full">
-              {[7, 30, 90, 365].map((d) => (
-                <button
-                  key={d}
-                  onClick={() => setDays(d)}
-                  className={`px-3 py-1 rounded-full text-[12px] font-extrabold ${
-                    days === d ? 'bg-white text-[#5B43C4] shadow-sm' : 'text-ink-muted'
-                  }`}
-                >
-                  {d}d
-                </button>
-              ))}
+          <div className="no-print flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <SegmentedControl
+              value={String(days)}
+              onChange={(v) => setDays(Number(v))}
+              fullWidth
+              size="sm"
+              options={[
+                { id: '7', label: '7d' },
+                { id: '30', label: '30d' },
+                { id: '90', label: '90d' },
+                { id: '365', label: '365d' },
+              ]}
+            />
+            <div className="grid grid-cols-3 sm:flex gap-2 shrink-0">
+              <button
+                onClick={() => void handleExportJson()}
+                className="bg-white border border-gray-200/90 shadow-sm rounded-full px-3 h-9 text-[12px] font-bold text-ink inline-flex items-center justify-center gap-1 hover:bg-canvas-alt"
+              >
+                <Download size={13} /> JSON
+              </button>
+              <button
+                onClick={() => void handleExportCsv()}
+                className="bg-white border border-gray-200/90 shadow-sm rounded-full px-3 h-9 text-[12px] font-bold text-ink inline-flex items-center justify-center gap-1 hover:bg-canvas-alt"
+              >
+                <Download size={13} /> CSV
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="clay-btn-primary px-3 h-9 text-[12px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+              >
+                <Printer size={13} /> PDF
+              </button>
             </div>
-            <button onClick={() => void handleExportJson()} className="clay-btn-secondary px-3.5 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
-              <Download size={14} /> JSON
-            </button>
-            <button onClick={() => void handleExportCsv()} className="clay-btn-secondary px-3.5 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
-              <Download size={14} /> CSV
-            </button>
-            <button onClick={() => window.print()} className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
-              <Printer size={14} /> Print / PDF
-            </button>
           </div>
         }
       />
 
-      {/* 3x3 KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {kpis.map((k) => (
-          <div
-            key={k.label}
-            className="clay-tinted p-4 flex items-start justify-between gap-3"
-            style={{ background: `linear-gradient(160deg,${k.bg},#FFFFFF)` }}
-          >
-            <div className="min-w-0 space-y-1.5">
-              <div className="text-[12px] font-bold text-ink-secondary">{k.label}</div>
-              <div className="text-[24px] font-extrabold text-ink tabular-nums leading-tight">{k.val}</div>
-              <StatusPill color={k.delta.tone} className="text-[10.5px] px-2 py-0.5">
-                {k.delta.text}
-              </StatusPill>
+      {/* Compact 2-Column KPI Grid (Net Savings spans full width on mobile) */}
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        {kpis.map((k) => {
+          const isNet = k.label === 'Net Savings';
+          return (
+            <div
+              key={k.label}
+              className={`clay-tinted p-3.5 sm:p-4 flex items-start justify-between gap-2 ${
+                isNet ? 'col-span-2 lg:col-span-1' : ''
+              }`}
+              style={{ background: `linear-gradient(160deg,${k.bg},#FFFFFF)` }}
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="text-[11px] sm:text-[12px] font-bold text-ink-secondary truncate">{k.label}</div>
+                <div className="text-[20px] sm:text-[23px] font-extrabold text-ink tabular-nums leading-tight">{k.val}</div>
+                <StatusPill color={k.delta.tone} className="text-[10px] px-2 py-0.5">
+                  {k.delta.text}
+                </StatusPill>
+              </div>
+              <SquircleIcon icon={k.icon} color={k.color} size="sm" />
             </div>
-            <SquircleIcon icon={k.icon} color={k.color} size="md" />
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Main Trend Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="clay-card p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="clay-card p-4 sm:p-5 space-y-3">
+          <div className="space-y-1.5">
             <h2 className="text-[16px] font-extrabold text-ink">Tasks & Habits Trend</h2>
             <div className="flex items-center gap-3 text-[11.5px] font-bold text-ink-secondary">
               <span className="inline-flex items-center gap-1.5">
@@ -305,21 +339,18 @@ export default function AnalyticsPage() {
           </div>
 
           {!hasActivityTrend ? (
-            <div className="h-[240px] flex flex-col items-center justify-center text-center gap-2 rounded-[16px] bg-canvas-alt/45 px-4">
-              <CheckCircle2 size={28} className="text-ink-muted/60" />
-              <p className="text-[13px] font-bold text-ink-secondary">No tasks or habits logged in this range</p>
-              <button
-                type="button"
-                onClick={() => navigate('/tasks')}
-                className="no-print clay-btn-secondary px-3.5 py-1.5 text-[12px] font-bold"
-              >
-                Open Tasks
-              </button>
-            </div>
+            <CompactEmptyState
+              icon={CheckCircle2}
+              message="No tasks or habits logged in this range"
+              actionLabel="Open Tasks"
+              onAction={() => navigate('/tasks')}
+              className="h-[210px]"
+            />
           ) : (
-            <div className="h-[240px]">
+            <div className="h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={rep?.daily_trend ?? []}>
+                <AreaChart data={rep?.daily_trend ?? []} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                  <CartesianGrid vertical={false} stroke="#E5E7EB" strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6B6284' }} axisLine={false} tickLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6B6284' }} axisLine={false} tickLine={false} width={30} />
                   <Tooltip
@@ -334,30 +365,29 @@ export default function AnalyticsPage() {
           )}
         </div>
 
-        <div className="clay-card p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="clay-card p-4 sm:p-5 space-y-3">
+          <div className="space-y-1.5">
             <h2 className="text-[16px] font-extrabold text-ink">Focus Minutes by Day</h2>
-            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold text-ink-secondary">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#F8CA57]" /> Focus (min)
-            </span>
+            <div className="flex items-center gap-3 text-[11.5px] font-bold text-ink-secondary">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#F8CA57]" /> Focus (min)
+              </span>
+            </div>
           </div>
 
           {!hasFocusTrend ? (
-            <div className="h-[240px] flex flex-col items-center justify-center text-center gap-2 rounded-[16px] bg-canvas-alt/45 px-4">
-              <Timer size={28} className="text-ink-muted/60" />
-              <p className="text-[13px] font-bold text-ink-secondary">No focus sessions in this range</p>
-              <button
-                type="button"
-                onClick={() => navigate('/focus')}
-                className="no-print clay-btn-primary px-4 py-1.5 text-[12px] font-bold inline-flex items-center gap-1.5"
-              >
-                <Timer size={13} /> Open Focus Mode
-              </button>
-            </div>
+            <CompactEmptyState
+              icon={Timer}
+              message="No focus sessions in this range"
+              actionLabel="Open Focus Mode"
+              onAction={() => navigate('/focus')}
+              className="h-[210px]"
+            />
           ) : (
-            <div className="h-[240px]">
+            <div className="h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={rep?.daily_trend ?? []}>
+                <BarChart data={rep?.daily_trend ?? []} margin={{ top: 8, right: 8, left: -4, bottom: 0 }}>
+                  <CartesianGrid vertical={false} stroke="#E5E7EB" strokeDasharray="3 3" />
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6B6284' }} axisLine={false} tickLine={false} />
                   <YAxis
                     allowDecimals={false}
@@ -382,10 +412,10 @@ export default function AnalyticsPage() {
 
       {/* Mood & Sleep Trend + Learning Hours by Skill */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="clay-card p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="clay-card p-4 sm:p-5 space-y-3">
+          <div className="space-y-1.5">
             <h2 className="text-[16px] font-extrabold text-ink">Mood & Sleep Trend</h2>
-            <div className="flex items-center gap-3 text-[11.5px] font-bold text-ink-secondary">
+            <div className="flex flex-wrap items-center gap-3 text-[11.5px] font-bold text-ink-secondary">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#D85A8B]" /> Mood (1–5)
               </span>
@@ -396,49 +426,70 @@ export default function AnalyticsPage() {
           </div>
 
           {!hasMoodSleepTrend ? (
-            <div className="h-[220px] flex flex-col items-center justify-center text-center gap-2 rounded-[16px] bg-canvas-alt/45 px-4">
-              <Smile size={28} className="text-ink-muted/60" />
-              <p className="text-[13px] font-bold text-ink-secondary">No mood or sleep entries in this range</p>
-              <button
-                type="button"
-                onClick={() => navigate('/mood')}
-                className="no-print clay-btn-secondary px-3.5 py-1.5 text-[12px] font-bold"
-              >
-                Open Mood Tracker
-              </button>
-            </div>
+            <CompactEmptyState
+              icon={Smile}
+              message="No mood or sleep entries in this range"
+              actionLabel="Open Mood Tracker"
+              onAction={() => navigate('/mood')}
+              className="h-[200px]"
+            />
           ) : (
-            <div className="h-[220px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={rep?.daily_trend ?? []}>
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6B6284' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#6B6284' }} axisLine={false} tickLine={false} width={30} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: 12, border: 'none', boxShadow: '0 8px 20px rgba(74,58,112,0.16)' }}
-                    labelStyle={{ fontWeight: 800, color: '#231D36', marginBottom: 4 }}
-                  />
-                  <Line type="monotone" dataKey="mood" name="Mood" stroke="#D85A8B" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
-                  <Line type="monotone" dataKey="sleep_hours" name="Sleep (hrs)" stroke="#3B82D6" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+            <>
+              <div className="h-[210px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={rep?.daily_trend ?? []} margin={{ top: 8, right: hasSleepData ? 4 : 12, left: -10, bottom: 0 }}>
+                    <CartesianGrid vertical={false} stroke="#E5E7EB" strokeDasharray="3 3" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6B6284' }} axisLine={false} tickLine={false} padding={{ left: 10, right: 10 }} />
+                    <YAxis
+                      yAxisId="mood"
+                      domain={[1, 5]}
+                      ticks={[1, 2, 3, 4, 5]}
+                      tick={{ fontSize: 10.5, fill: '#D85A8B' }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={26}
+                    />
+                    {hasSleepData && (
+                      <YAxis
+                        yAxisId="sleep"
+                        orientation="right"
+                        tickFormatter={(v) => `${v}h`}
+                        tick={{ fontSize: 10.5, fill: '#3B82D6' }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={32}
+                      />
+                    )}
+                    <Tooltip
+                      contentStyle={{ borderRadius: 12, border: 'none', boxShadow: '0 8px 20px rgba(74,58,112,0.16)' }}
+                      labelStyle={{ fontWeight: 800, color: '#231D36', marginBottom: 4 }}
+                    />
+                    <Line yAxisId="mood" type="monotone" dataKey="mood" name="Mood (1–5)" stroke="#D85A8B" strokeWidth={2.5} dot={{ r: 3.5 }} connectNulls />
+                    {hasSleepData && (
+                      <Line yAxisId="sleep" type="monotone" dataKey="sleep_hours" name="Sleep (hrs)" stroke="#3B82D6" strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+                    )}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              {!hasSleepData && (
+                <p className="text-[11.5px] text-ink-muted font-medium">
+                  No sleep logs yet in this period — add entries in Health &amp; Wellness to overlay sleep hours.
+                </p>
+              )}
+            </>
           )}
         </div>
 
-        <div className="clay-card p-5">
-          <h2 className="text-[16px] font-extrabold text-ink mb-3">Learning Hours by Skill</h2>
+        <div className="clay-card p-4 sm:p-5 space-y-3">
+          <h2 className="text-[16px] font-extrabold text-ink">Learning Hours by Skill</h2>
           {(rep?.learning_by_skill ?? []).length === 0 ? (
-            <div className="h-[220px] flex flex-col items-center justify-center text-center gap-2 rounded-[16px] bg-canvas-alt/45 px-4">
-              <BookOpen size={28} className="text-ink-muted/60" />
-              <p className="text-[13px] font-bold text-ink-secondary">No learning sessions logged in this range</p>
-              <button
-                type="button"
-                onClick={() => navigate('/learning')}
-                className="no-print clay-btn-secondary px-3.5 py-1.5 text-[12px] font-bold"
-              >
-                Open Learning
-              </button>
-            </div>
+            <CompactEmptyState
+              icon={BookOpen}
+              message="No learning sessions logged in this range"
+              actionLabel="Open Learning"
+              onAction={() => navigate('/learning')}
+              className="h-[200px]"
+            />
           ) : (
             <div className="space-y-3">
               {(() => {
@@ -460,10 +511,15 @@ export default function AnalyticsPage() {
 
       {/* Breakdowns */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="clay-card p-5">
-          <h2 className="text-[16px] font-extrabold text-ink mb-3">Goals by Category</h2>
+        <div className="clay-card p-4 sm:p-5 space-y-3">
+          <h2 className="text-[16px] font-extrabold text-ink">Goals by Category</h2>
           {(rep?.goal_breakdown ?? []).length === 0 ? (
-            <p className="text-[13px] text-ink-muted py-4">No goals recorded yet.</p>
+            <CompactEmptyState
+              icon={Target}
+              message="No goals recorded yet"
+              actionLabel="Open Goals"
+              onAction={() => navigate('/goals')}
+            />
           ) : (
             <div className="space-y-2">
               {rep!.goal_breakdown.map((g) => (
@@ -477,10 +533,15 @@ export default function AnalyticsPage() {
             </div>
           )}
         </div>
-        <div className="clay-card p-5">
-          <h2 className="text-[16px] font-extrabold text-ink mb-3">Expenses by Category</h2>
+        <div className="clay-card p-4 sm:p-5 space-y-3">
+          <h2 className="text-[16px] font-extrabold text-ink">Expenses by Category</h2>
           {(rep?.expense_by_category ?? []).length === 0 ? (
-            <p className="text-[13px] text-ink-muted py-4">No expenses recorded in this window.</p>
+            <CompactEmptyState
+              icon={Wallet}
+              message="No expenses recorded in this window"
+              actionLabel="Open Finance"
+              onAction={() => navigate('/finance')}
+            />
           ) : (
             <div className="space-y-2">
               {rep!.expense_by_category.map((e) => (

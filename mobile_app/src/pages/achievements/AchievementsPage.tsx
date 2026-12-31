@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Award,
   BookOpen,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Compass,
   Crown,
@@ -31,7 +33,7 @@ import {
 } from 'lucide-react';
 import { api, isTauri } from '@/services/api';
 import type { PastelColor } from '@/types';
-import { PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import { PageHeader, PastelBar, SegmentedControl, SquircleIcon, StatusPill, formatDisplayDate } from '@/components/ui/Clay';
 
 interface XpEventRow {
   id: string;
@@ -139,18 +141,40 @@ function formatRelativeTime(iso: string): string {
   return new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function formatUnlockDate(iso: string): string {
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return iso.slice(0, 10);
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+function getBadgeRoute(a: AchievementRow): string {
+  const code = (a.code || '').toLowerCase();
+  if (code.includes('water') || code.includes('sleep') || code.includes('exercise') || code.includes('health')) return '/health';
+  if (code.includes('mood')) return '/mood';
+  if (code.includes('journal')) return '/journal';
+  if (code.includes('habit')) return '/habits';
+  if (code.includes('goal') || code.includes('milestone')) return '/goals';
+  if (code.includes('focus')) return '/focus';
+  if (code.includes('note')) return '/notes';
+  if (code.includes('learn')) return '/learning';
+  if (code.includes('task') || code.includes('project')) return '/tasks';
+  if (code.includes('finance') || code.includes('saving') || code.includes('budget')) return '/finance';
+  const cat = a.category.toLowerCase();
+  if (cat === 'habits') return '/habits';
+  if (cat === 'goals') return '/goals';
+  if (cat === 'focus') return '/focus';
+  if (cat === 'wellness') return '/health';
+  if (cat === 'knowledge') return '/learning';
+  if (cat === 'finance') return '/finance';
+  return '/tasks';
 }
 
-const FILTERS = ['all', 'unlocked', 'locked', 'productivity', 'habits', 'goals', 'focus', 'wellness', 'knowledge', 'finance'];
+const CATEGORIES = ['productivity', 'habits', 'goals', 'focus', 'wellness', 'knowledge', 'finance'];
 const INITIAL_XP_LIMIT = 8;
 
+type StatusTab = 'all' | 'unlocked' | 'locked';
+type SortMode = 'default' | 'recent' | 'xp' | 'closest';
+
 export default function AchievementsPage() {
+  const navigate = useNavigate();
   const [data, setData] = useState<GameStatus | null>(null);
-  const [filter, setFilter] = useState('all');
+  const [statusTab, setStatusTab] = useState<StatusTab>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('');
+  const [sortMode, setSortMode] = useState<SortMode>('default');
   const [showAllXp, setShowAllXp] = useState(false);
 
   const load = useCallback(async () => {
@@ -186,97 +210,161 @@ export default function AchievementsPage() {
   }, [data, totalCount, unlockedCount, lockedCount]);
 
   const visible = useMemo(() => {
-    const list = data?.achievements ?? [];
-    if (filter === 'all') return list;
-    if (filter === 'unlocked') return list.filter((a) => a.unlocked);
-    if (filter === 'locked') return list.filter((a) => !a.unlocked);
-    return list.filter((a) => a.category.toLowerCase() === filter);
-  }, [data, filter]);
+    let list = [...(data?.achievements ?? [])];
+    if (statusTab === 'unlocked') list = list.filter((a) => a.unlocked);
+    else if (statusTab === 'locked') list = list.filter((a) => !a.unlocked);
+    if (categoryFilter) list = list.filter((a) => a.category.toLowerCase() === categoryFilter);
+
+    if (sortMode === 'recent') {
+      list.sort((a, b) => {
+        if (a.unlocked !== b.unlocked) return a.unlocked ? -1 : 1;
+        return (b.unlocked_at || '').localeCompare(a.unlocked_at || '');
+      });
+    } else if (sortMode === 'xp') {
+      list.sort((a, b) => b.xp_reward - a.xp_reward);
+    } else if (sortMode === 'closest') {
+      list.sort((a, b) => {
+        if (a.unlocked !== b.unlocked) return a.unlocked ? 1 : -1;
+        const pa = (a.current_value || 0) / Math.max(1, a.target_value || 1);
+        const pb = (b.current_value || 0) / Math.max(1, b.target_value || 1);
+        return pb - pa;
+      });
+    }
+    return list;
+  }, [data, statusTab, categoryFilter, sortMode]);
 
   const allXp = data?.recent_xp ?? [];
   const visibleXp = showAllXp ? allXp : allXp.slice(0, INITIAL_XP_LIMIT);
 
   return (
-    <div className="space-y-5 max-w-[1440px] mx-auto">
+    <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
       <PageHeader
         title="Achievements & XP"
         subtitle={`${unlockedCount} of ${totalCount} badges unlocked — earned strictly from real activity`}
       />
 
-      {/* Upgraded Level Banner */}
-      <div className="clay-tinted p-6 flex flex-wrap items-center gap-6" style={{ background: 'linear-gradient(135deg, #EFEAFD, #FEF3D4)' }}>
-        <img src="/assets/happy-cloud.jpg" alt="Level companion" className="w-20 h-20 rounded-[20px] object-cover shadow-md" />
-        <div className="flex-1 min-w-0 w-full">
-          <div className="flex flex-wrap items-center gap-2 mb-1.5">
-            <h2 className="text-[24px] font-extrabold text-ink">Level {level}</h2>
+      {/* Level Hero Banner */}
+      <div className="clay-tinted p-4 sm:p-6 flex items-center gap-4 sm:gap-5" style={{ background: 'linear-gradient(135deg, #EFEAFD, #FEF3D4)' }}>
+        <img
+          src="/assets/happy-cloud.jpg"
+          alt="Level companion"
+          className="w-16 h-16 sm:w-20 sm:h-20 rounded-[18px] object-cover shadow-sm shrink-0"
+        />
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-2">
+            <h2 className="text-[21px] sm:text-[24px] font-extrabold text-ink leading-none">Level {level}</h2>
             <StatusPill color="lavender">{getRankTitle(level)}</StatusPill>
             <StatusPill color="butter">
-              <Sparkles size={12} /> {data?.total_xp ?? 0} Total XP
-            </StatusPill>
-            <StatusPill color="mint">
-              <Trophy size={12} /> {unlockedCount} / {totalCount} Badges
+              <Sparkles size={11} /> {data?.total_xp ?? 0} XP
             </StatusPill>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] font-bold text-ink-secondary mb-2">
-            <span>
+          <div className="flex items-center justify-between gap-2 text-[12px] font-bold text-ink-secondary mb-1.5">
+            <span className="truncate tabular-nums">
               {xpInLevel} / {xpPerLevel} XP to Level {level + 1}
-              <span className="text-ink-muted font-semibold ml-2">({xpRemaining} XP to go)</span>
             </span>
-            <span className="text-lavender-dark font-extrabold tabular-nums">{pct}%</span>
+            <span className="text-lavender-dark font-extrabold tabular-nums shrink-0">{pct}%</span>
           </div>
-          <PastelBar value={pct} color="lavender" height={11} />
+          <PastelBar value={pct} color="lavender" height={8} />
+          <div className="text-[11px] font-semibold text-ink-muted mt-1 tabular-nums">
+            ({xpRemaining} XP to go)
+          </div>
         </div>
       </div>
 
-      {/* Category Filter Pills with Counts */}
-      <div className="flex flex-wrap gap-1.5">
-        {FILTERS.map((f) => {
-          const count = filterCounts[f] ?? 0;
-          const active = filter === f;
-          return (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-3 py-1.5 rounded-full text-[12px] font-extrabold capitalize transition-all inline-flex items-center gap-1.5 ${
-                active ? 'clay-btn-primary' : 'clay-btn-secondary'
-              }`}
-            >
-              <span>{f}</span>
-              <span
-                className={`text-[10.5px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                  active ? 'bg-white/25 text-white' : 'bg-canvas-alt text-ink-muted'
+      {/* Streamlined 2-Row Filter Bar */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedControl
+            value={statusTab}
+            onChange={setStatusTab}
+            size="sm"
+            options={[
+              { id: 'all', label: 'All', count: totalCount },
+              { id: 'unlocked', label: 'Unlocked', count: unlockedCount },
+              { id: 'locked', label: 'Locked', count: lockedCount },
+            ]}
+          />
+          <select
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as SortMode)}
+            aria-label="Sort achievements"
+            className="clay-input h-8 px-2.5 text-[11.5px] font-bold shrink-0"
+          >
+            <option value="default">Sort: Default</option>
+            <option value="recent">Recently Unlocked</option>
+            <option value="xp">Highest XP</option>
+            <option value="closest">Closest to Unlock</option>
+          </select>
+        </div>
+
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1.5 pr-4 sm:pr-0">
+          <button
+            type="button"
+            onClick={() => setCategoryFilter('')}
+            className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+              !categoryFilter ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-muted hover:text-ink'
+            }`}
+          >
+            All categories
+          </button>
+          {CATEGORIES.map((cat) => {
+            const active = categoryFilter === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(active ? '' : cat)}
+                className={`px-3 py-1.5 rounded-full text-[11.5px] font-bold capitalize whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors ${
+                  active ? 'bg-lavender-tint text-lavender-dark' : 'bg-canvas-alt text-ink-muted hover:text-ink'
                 }`}
               >
-                {count}
-              </span>
-            </button>
-          );
-        })}
+                <span>{cat}</span>
+                <span className="text-[10px] opacity-75 tabular-nums">{filterCounts[cat] ?? 0}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Badge Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
         {visible.map((a) => {
           const UniqueIcon = ICON_MAP[a.icon] || Trophy;
           const target = Math.max(1, a.target_value || 1);
           const current = Math.min(target, a.current_value ?? 0);
           const progressPct = Math.round((current / target) * 100);
           const showProgress = !a.unlocked && target > 1;
+          const actionRoute = !a.unlocked ? getBadgeRoute(a) : null;
 
           return (
             <div
               key={a.id}
-              className={`clay-card p-4 flex items-start gap-3.5 transition-transform ${
-                a.unlocked ? 'clay-card-hover' : 'opacity-80'
+              onClick={actionRoute ? () => navigate(actionRoute) : undefined}
+              role={actionRoute ? 'button' : undefined}
+              tabIndex={actionRoute ? 0 : undefined}
+              onKeyDown={
+                actionRoute
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(actionRoute);
+                      }
+                    }
+                  : undefined
+              }
+              className={`rounded-[20px] p-4 flex items-start gap-3.5 transition-all ${
+                a.unlocked
+                  ? 'clay-card clay-card-hover bg-gradient-to-br from-white to-[#F2FBF5] border border-[#3DA56D]/20'
+                  : 'bg-gray-50/70 border border-gray-200/70 opacity-85 hover:opacity-100 cursor-pointer'
               }`}
             >
               <div className="relative shrink-0">
-                <div className={a.unlocked ? '' : 'grayscale opacity-55'}>
+                <div className={a.unlocked ? '' : 'grayscale opacity-50'}>
                   <SquircleIcon icon={UniqueIcon} color={a.unlocked ? a.color : 'lavender'} size="lg" />
                 </div>
                 {!a.unlocked && (
                   <span
-                    className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white flex items-center justify-center shadow-sm text-ink-muted"
+                    className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white ring-2 ring-white flex items-center justify-center shadow-sm text-ink-muted"
                     title="Locked"
                   >
                     <Lock size={11} strokeWidth={2.5} />
@@ -286,10 +374,14 @@ export default function AchievementsPage() {
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[14.5px] font-extrabold text-ink truncate">{a.title}</h3>
-                  {a.unlocked && <CheckCircle2 size={16} className="text-[#3DA56D] shrink-0" />}
+                  <h3 className="text-[14px] font-extrabold text-ink truncate">{a.title}</h3>
+                  {a.unlocked ? (
+                    <CheckCircle2 size={16} className="text-[#3DA56D] shrink-0" />
+                  ) : (
+                    <ChevronRight size={14} className="text-ink-muted shrink-0" />
+                  )}
                 </div>
-                <p className="text-[12px] text-ink-secondary mt-0.5">{a.description}</p>
+                <p className="text-[12px] text-ink-secondary mt-0.5 leading-snug">{a.description}</p>
 
                 {showProgress && (
                   <div className="mt-2 space-y-1">
@@ -299,7 +391,12 @@ export default function AchievementsPage() {
                         {current} / {target}
                       </span>
                     </div>
-                    <PastelBar value={progressPct} color="lavender" height={5} />
+                    <div className="h-1.5 w-full rounded-full overflow-hidden bg-gray-200/80">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: `${progressPct}%`, background: 'linear-gradient(90deg, #9B84F0, #6B52D6)' }}
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -308,7 +405,7 @@ export default function AchievementsPage() {
                   <span className="text-[11px] text-ink-muted capitalize">{a.category}</span>
                   {a.unlocked && a.unlocked_at && (
                     <span className="text-[10.5px] font-semibold text-ink-muted ml-auto">
-                      Unlocked {formatUnlockDate(a.unlocked_at)}
+                      {formatDisplayDate(a.unlocked_at, false)}
                     </span>
                   )}
                 </div>

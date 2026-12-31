@@ -22,7 +22,7 @@ import {
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { ProjectItem, Task } from '@/types';
-import { PageHeader, PastelBar, StatusPill } from '@/components/ui/Clay';
+import { PageHeader, PastelBar, StatusPill, ToggleSwitch } from '@/components/ui/Clay';
 
 type FocusModeId = 'pomodoro' | 'deep_work' | 'short_break' | 'long_break' | 'custom';
 
@@ -401,24 +401,25 @@ export default function FocusPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         {/* Timer Card */}
-        <div className="clay-card p-5 sm:p-7 lg:col-span-2 flex flex-col items-center text-center">
-          <div className="mobile-scroll-pills sm:justify-center w-full mb-3 sm:mb-5">
+        <div className="clay-card p-4 sm:p-6 lg:col-span-2 flex flex-col items-center text-center">
+          <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:justify-center items-center gap-1.5 w-full px-1 pb-0.5 mb-3 sm:mb-4">
             {MODES.map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => selectMode(m)}
-                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 rounded-full text-[12px] font-extrabold whitespace-nowrap shrink-0 transition-all ${
                   mode === m.id ? 'clay-btn-primary' : 'clay-btn-secondary'
                 }`}
               >
-                {m.label} ({m.minutes}m)
+                {m.label}
+                <span className="hidden sm:inline"> ({m.minutes}m)</span>
               </button>
             ))}
             <button
               type="button"
               onClick={() => applyCustomDuration(customInput)}
-              className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-extrabold whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 rounded-full text-[12px] font-extrabold whitespace-nowrap shrink-0 transition-all ${
                 mode === 'custom' ? 'clay-btn-primary' : 'clay-btn-secondary'
               }`}
             >
@@ -426,7 +427,7 @@ export default function FocusPage() {
             </button>
           </div>
           {mode === 'custom' && (
-            <div className="inline-flex items-center gap-2 mb-4 px-3 py-1.5 rounded-full bg-canvas-alt/80">
+            <div className="inline-flex items-center gap-2 mb-3 px-3 py-1 rounded-full bg-canvas-alt/80">
               <span className="text-[12px] font-bold text-ink-secondary">Duration:</span>
               <input
                 type="number"
@@ -443,9 +444,9 @@ export default function FocusPage() {
 
           {/* Linked Subtask Banner */}
           {subtaskTitle && (
-            <div className="mb-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#EFEAFD] text-[#4832A8] text-[12.5px] font-bold">
+            <div className="mb-2.5 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#EFEAFD] text-[#4832A8] text-[12px] font-bold">
               <Timer size={13} className="shrink-0" />
-              <span className="truncate max-w-[260px]">Focused on: {subtaskTitle}</span>
+              <span className="truncate max-w-[240px]">Focused on: {subtaskTitle}</span>
               <button
                 type="button"
                 onClick={() => setSubtaskTitle(null)}
@@ -457,30 +458,55 @@ export default function FocusPage() {
             </div>
           )}
 
-          {/* Dial */}
-          <div
-            className="w-64 h-64 rounded-full flex flex-col items-center justify-center relative mb-4"
-            style={{
-              background: `conic-gradient(#6B52D6 ${pct * 3.6}deg, #EFEAFD ${pct * 3.6}deg)`,
-              boxShadow: 'var(--shadow-clay-card)',
-            }}
-          >
-            <div
-              className="w-[218px] h-[218px] rounded-full bg-white flex flex-col items-center justify-center"
-              style={{ boxShadow: 'var(--shadow-clay-inset)' }}
-            >
-              <div className="text-[52px] font-extrabold text-ink tabular-nums leading-none">
-                {mins}:{secs}
+          {/* Rounded-Cap SVG Progress Ring */}
+          {(() => {
+            const radius = 98;
+            const circumference = 2 * Math.PI * radius;
+            const dashOffset = circumference * (1 - Math.max(0, Math.min(100, pct)) / 100);
+            return (
+              <div className="relative w-56 h-56 sm:w-60 sm:h-60 mb-3 flex items-center justify-center">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 220 220" aria-hidden="true">
+                  <circle
+                    cx="110"
+                    cy="110"
+                    r={radius}
+                    fill="none"
+                    stroke="#EFEAFD"
+                    strokeWidth="12"
+                  />
+                  <circle
+                    cx="110"
+                    cy="110"
+                    r={radius}
+                    fill="none"
+                    stroke="#6B52D6"
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={dashOffset}
+                    className="transition-[stroke-dashoffset] duration-300"
+                  />
+                  {/* Subtle 12 o'clock anchor dot */}
+                  <circle cx="208" cy="110" r="4" fill="#FFFFFF" stroke="#6B52D6" strokeWidth="2.5" />
+                </svg>
+                <div
+                  className="absolute inset-[20px] rounded-full bg-white flex flex-col items-center justify-center"
+                  style={{ boxShadow: 'var(--shadow-clay-inset)' }}
+                >
+                  <div className="text-[46px] sm:text-[50px] font-extrabold text-ink tabular-nums leading-none">
+                    {mins}:{secs}
+                  </div>
+                  <div className="text-[11.5px] font-bold text-ink-muted uppercase tracking-wider mt-1.5">
+                    {mode.replace('_', ' ')}
+                  </div>
+                </div>
               </div>
-              <div className="text-[12px] font-bold text-ink-muted uppercase tracking-wider mt-2">
-                {mode.replace('_', ' ')}
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
-          {/* Cycle indicator & auto-start breaks */}
-          <div className="flex flex-wrap items-center justify-center gap-4 mb-5">
-            <div className="inline-flex items-center gap-2 text-[12px] font-bold text-ink-secondary">
+          {/* Cycle indicator & auto-start breaks toggle */}
+          <div className="w-full max-w-md flex flex-col gap-2.5 mb-4">
+            <div className="flex items-center justify-center gap-2 text-[12px] font-bold text-ink-secondary">
               <span>Round {cycleRound} of 4</span>
               <div className="flex items-center gap-1.5" aria-hidden="true">
                 {[0, 1, 2, 3].map((i) => (
@@ -497,27 +523,26 @@ export default function FocusPage() {
                 ))}
               </div>
             </div>
-            <label className="inline-flex items-center gap-1.5 text-[12px] font-bold text-ink-secondary cursor-pointer select-none">
-              <input
-                type="checkbox"
+            <div className="flex items-center justify-between gap-4 px-3.5 py-2 rounded-[12px] bg-canvas-alt/60">
+              <span className="text-[12.5px] font-bold text-ink-secondary">Auto-start breaks</span>
+              <ToggleSwitch
                 checked={autoStartBreaks}
-                onChange={(e) => setAutoStartBreaks(e.target.checked)}
-                className="accent-[#6B52D6]"
+                onChange={setAutoStartBreaks}
+                label="Auto-start breaks"
               />
-              Auto-start breaks
-            </label>
+            </div>
           </div>
 
-          {/* Controls */}
-          <div className="w-full max-w-md space-y-2.5 mb-4">
-            <div className="grid grid-cols-[1.4fr_1fr] gap-2.5">
+          {/* Primary & Secondary Controls */}
+          <div className="w-full max-w-md space-y-2.5 mb-3">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   if (!running && !startedAt) setStartedAt(new Date().toISOString());
                   setRunning((v) => !v);
                 }}
-                className="clay-btn-primary inline-flex items-center justify-center gap-2 h-11 px-4 text-[14.5px] font-bold whitespace-nowrap"
+                className="clay-btn-primary flex-1 inline-flex items-center justify-center gap-2 h-11 px-4 text-[14.5px] font-bold whitespace-nowrap"
               >
                 {running ? <Pause size={17} /> : <Play size={17} />} {running ? 'Pause' : 'Start Focus'}
               </button>
@@ -528,7 +553,7 @@ export default function FocusPage() {
                   setSecondsLeft(customMin * 60);
                   setStartedAt(null);
                 }}
-                className="clay-btn-secondary inline-flex items-center justify-center gap-1.5 h-11 px-4 text-[13.5px] font-bold whitespace-nowrap"
+                className="clay-btn-secondary inline-flex items-center justify-center gap-1.5 h-11 px-4 text-[13px] font-bold whitespace-nowrap shrink-0"
               >
                 <RotateCcw size={15} /> Reset
               </button>
@@ -536,13 +561,9 @@ export default function FocusPage() {
             <button
               type="button"
               onClick={() => void finishSession('completed')}
-              className={`w-full h-10 rounded-full inline-flex items-center justify-center gap-1.5 text-[13px] font-bold transition-colors ${
-                startedAt || running
-                  ? 'clay-btn-secondary text-mint-dark'
-                  : 'bg-canvas-alt/70 text-ink-muted hover:bg-canvas-alt hover:text-ink-secondary'
-              }`}
+              className="mx-auto inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-bold text-mint-dark hover:bg-mint-tint/60 transition-colors"
             >
-              <CheckCircle2 size={15} /> Complete & Save
+              <CheckCircle2 size={14} /> Complete &amp; Save
             </button>
           </div>
 
@@ -608,51 +629,53 @@ export default function FocusPage() {
             )}
           </div>
 
-          {/* Quick Distraction Log */}
-          <div className="w-full max-w-xl text-left space-y-2">
-            <div className="flex gap-2">
-              <input
-                value={distractionInput}
-                onChange={(e) => setDistractionInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addDistraction();
-                  }
-                }}
-                placeholder="Log a distraction..."
-                className="clay-input flex-1 min-w-0 h-10 px-3 text-[12.5px]"
-              />
-              <button
-                type="button"
-                onClick={addDistraction}
-                className="clay-btn-secondary h-10 px-3.5 text-[12px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
-              >
-                <Plus size={13} /> Log
-              </button>
-            </div>
-            {distractions.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {distractions.map((d) => (
-                  <span
-                    key={d.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-peach-tint text-peach-dark text-[11.5px] font-bold"
-                  >
-                    <span className="opacity-75 tabular-nums">{d.time}</span>
-                    <span>{d.text}</span>
-                    <button
-                      type="button"
-                      onClick={() => setDistractions((prev) => prev.filter((x) => x.id !== d.id))}
-                      aria-label={`Remove distraction ${d.text}`}
-                      className="hover:opacity-70"
-                    >
-                      <X size={12} />
-                    </button>
-                  </span>
-                ))}
+          {/* Distraction Log — shown only while a session is active/running */}
+          {(running || startedAt || distractions.length > 0) && (
+            <div className="w-full max-w-xl text-left space-y-2">
+              <div className="flex gap-2">
+                <input
+                  value={distractionInput}
+                  onChange={(e) => setDistractionInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addDistraction();
+                    }
+                  }}
+                  placeholder="Log a distraction..."
+                  className="clay-input flex-1 min-w-0 h-10 px-3 text-[12.5px]"
+                />
+                <button
+                  type="button"
+                  onClick={addDistraction}
+                  className="clay-btn-secondary h-10 px-3.5 text-[12px] font-bold inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                >
+                  <Plus size={13} /> Log
+                </button>
               </div>
-            )}
-          </div>
+              {distractions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {distractions.map((d) => (
+                    <span
+                      key={d.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-peach-tint text-peach-dark text-[11.5px] font-bold"
+                    >
+                      <span className="opacity-75 tabular-nums">{d.time}</span>
+                      <span>{d.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => setDistractions((prev) => prev.filter((x) => x.id !== d.id))}
+                        aria-label={`Remove distraction ${d.text}`}
+                        className="hover:opacity-70"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Summary & Session History */}
@@ -662,18 +685,28 @@ export default function FocusPage() {
               <h2 className="text-[16px] font-extrabold text-ink inline-flex items-center gap-2">
                 <Timer size={17} className="text-[#6B52D6]" /> Today&apos;s Focus
               </h2>
-              <label className="text-[11px] font-bold text-ink-muted inline-flex items-center gap-1">
-                Goal:
-                <input
-                  type="number"
-                  min={1}
-                  max={16}
-                  value={dailyGoal}
-                  onChange={(e) => setDailyGoal(Math.max(1, Math.min(16, parseInt(e.target.value, 10) || 4)))}
-                  aria-label="Daily session goal"
-                  className="clay-input w-11 px-1.5 py-0.5 text-[11px] font-bold text-center tabular-nums"
-                />
-              </label>
+              <div className="inline-flex items-center gap-1 rounded-full border border-gray-200/90 bg-white px-1 py-0.5 shadow-sm">
+                <span className="text-[10.5px] font-bold text-ink-muted pl-1.5 pr-0.5">Goal</span>
+                <button
+                  type="button"
+                  onClick={() => setDailyGoal((g) => Math.max(1, g - 1))}
+                  aria-label="Decrease daily goal"
+                  className="w-5 h-5 rounded-full bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark flex items-center justify-center text-[12px] font-extrabold"
+                >
+                  −
+                </button>
+                <span className="min-w-[18px] text-center text-[11.5px] font-extrabold text-ink tabular-nums">
+                  {dailyGoal}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDailyGoal((g) => Math.min(16, g + 1))}
+                  aria-label="Increase daily goal"
+                  className="w-5 h-5 rounded-full bg-canvas-alt text-ink-secondary hover:bg-lavender-tint hover:text-lavender-dark flex items-center justify-center text-[12px] font-extrabold"
+                >
+                  +
+                </button>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-2.5 rounded-[12px] bg-lavender-tint/70">
