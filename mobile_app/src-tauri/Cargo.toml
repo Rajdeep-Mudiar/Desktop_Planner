@@ -1,6 +1,6 @@
 [package]
 name = "life-os"
-version = "1.3.4"
+version = "1.3.5"
 description = "LIFE OS - Local-First Personal Operating System (Mobile)"
 authors = ["LIFE OS"]
 edition = "2021"
@@ -23,7 +23,7 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 futures-util = "0.3"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "net", "io-util"] }
 aes-gcm = "0.10"
 argon2 = "0.5"
 rand = "0.8"

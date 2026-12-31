@@ -21,6 +21,9 @@ pub enum AppError {
     #[error("Local AI error: {0}")]
     Ai(String),
 
+    #[error("Network error: {0}")]
+    Network(String),
+
     #[error("Not found: {0}")]
     NotFound(String),
 

@@ -4,9 +4,11 @@ mod commands;
 mod database;
 mod error;
 mod security;
+mod sync;
 
 use database::{open_and_init_db, AppState};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use sync::{generate_pairing_code, SyncRuntime};
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -41,12 +43,17 @@ pub fn run() {
                 open_and_init_db(&data_root).expect("Failed to initialize LIFE OS database");
 
             let app_state = AppState {
-                conn: Mutex::new(conn),
+                conn: Arc::new(Mutex::new(conn)),
                 data_root: Mutex::new(data_root),
                 master_key: Mutex::new(master_key),
                 is_locked: Mutex::new(false),
             };
+            let sync_runtime = SyncRuntime::default();
+            if let Ok(mut rt) = sync_runtime.0.lock() {
+                rt.pairing_code = generate_pairing_code();
+            }
             app.manage(app_state);
+            app.manage(sync_runtime);
 
             #[cfg(desktop)]
             {
@@ -251,6 +258,14 @@ pub fn run() {
             commands::ai_cmd::test_api_key,
             commands::ai_cmd::fetch_api_key_models,
             commands::ai_cmd::fetch_provider_models_raw,
+            // Local Wi-Fi Sync (Desktop <-> Mobile)
+            commands::sync_cmd::get_sync_status,
+            commands::sync_cmd::start_sync_server,
+            commands::sync_cmd::stop_sync_server,
+            commands::sync_cmd::rotate_pairing_code,
+            commands::sync_cmd::unpair_sync_device,
+            commands::sync_cmd::pair_sync_device,
+            commands::sync_cmd::sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LIFE OS");

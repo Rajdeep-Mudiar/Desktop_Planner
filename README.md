@@ -6,7 +6,9 @@
 
 ### Your Local-First Personal Operating System
 
-A complete, privacy-focused **Windows desktop application** that brings together productivity, goals, habits, journaling, wellness, finance, academics, learning, projects, analytics, and local AI — running **offline-first** on your machine with **zero telemetry**.
+A complete, privacy-focused **Windows desktop & Android mobile application** that brings together productivity, goals, habits, journaling, wellness, finance, academics, learning, projects, analytics, local Wi-Fi sync, and AI — running **offline-first** on your devices with **zero telemetry**.
+
+**[Download Latest Windows & Android Apps →](https://rajdeep-mudiar.github.io/Desktop_Planner/)**
 
 </div>
 
@@ -41,7 +43,7 @@ A complete, privacy-focused **Windows desktop application** that brings together
 ### Core Productivity
 - **Dashboard** — Configurable widgets, live greeting & clock, KPI cards, **Today / Tomorrow / All Open** task tabs, mini calendar, and daily completion tracking.
 - **Goals & Goal Mountain** — Annual, quarterly, monthly, and weekly goals across categories with milestones, notes, history, and an animated **Goal Mountain** tied to real progress.
-- **Task Manager** — List & Kanban views, priorities, due dates, subtasks, tags, filters, overdue detection, and linking to goals/projects.
+- **Task Manager** — List & Kanban views, priorities, due dates, overdue quick-rescheduling with **Undo**, auto-saving creatable **Category** dropdown, tags, filters, linking to goals/projects, and upgraded **subtasks** (progress bar, collapsible toggle, multi-line paste, inline editing, drag-and-drop reorder, Promote to Task, time estimates with parent sync, Focus Mode launcher, and `+5 XP` completion prompt).
 - **Calendar** — Month, Agenda, and Year views with clickable day drawers for full event & task CRUD, recurring series, and color-coded categories.
 - **Habit Tracker** — Daily/weekly habits, streaks, best streak tracking, rest days (no punishment for breaks), weekly grid, and 28-day heatmaps.
 
@@ -63,9 +65,16 @@ A complete, privacy-focused **Windows desktop application** that brings together
 - **Analytics & Reports** — 3×3 KPI grid (including **Expenses**) with previous-period comparison deltas, persistent chart legends, clean empty states with quick navigation, **Tasks & Habits Trend**, **Focus Minutes**, **Mood & Sleep Trend**, **Learning Hours by Skill**, **Goals & Expenses Breakdown**, JSON/CSV exports, and clean `@media print` PDF styling.
 - **Achievements & XP** — 30 real-activity badges across Productivity, Habits, Goals, Focus, Wellness, Knowledge, and Finance; level banner with rank title & XP progress %; `All / Unlocked / Locked` filter pills with counts; progress bars & unique muted category icons on locked badges; unlock dates; and a single-column **Recent XP Activity** feed.
 
-### Desktop Experience & Customization
+### Cross-Device Local Wi-Fi Sync (Desktop ↔ Mobile)
+- **Zero-Cloud Direct Sync** — Pair your Windows PC and Android phone once on the same Wi-Fi network using a local address and **6-digit pairing code** (**Settings → Sync**).
+- **Full-App Sync** — Automatically syncs tasks, subtasks, calendar events, goals, milestones, habits, mood, journal, health & custom trackers, personal finance, notes, learning, academics, projects, focus sessions, and XP/achievements in both directions.
+- **Smart Conflict & Deletion Handling** — Uses timestamp-based merging (newer edits win) and tracks deletions so removing an item on one device removes it on the other too.
+- **Private & Encrypted in Transit** — Every sync payload is encrypted over your local Wi-Fi with your shared pairing key; private journal entries are re-encrypted locally on each device.
+- **Automatic Background Sync** — Changes pushed from mobile update Desktop live; mobile quietly syncs on startup, a few seconds after local edits, and periodically whenever your PC is reachable (plus a one-tap **Sync Now** button).
+
+### Desktop & Mobile Experience
 - **Visual Identity** — Warm cream canvas, pastel lavender sidebar, tactile soft claymorphism cards, bundled `@fontsource` fonts, Lucide icons, and Boy / Girl / Initial profile avatar switcher.
-- **Native Desktop Controls** — System tray, global shortcuts (`Ctrl+K` search, `Ctrl+Shift+N` quick add, `Ctrl+\` sidebar toggle, `Ctrl+J` AI Assistant), configurable storage root, and signed in-app auto-updates.
+- **Native Controls** — System tray & global shortcuts on Windows (`Ctrl+K` search, `Ctrl+Shift+N` quick add, `Ctrl+\` sidebar toggle, `Ctrl+J` AI Assistant), responsive drawer navigation & matching launcher icon on Android, and built-in one-click updates on both platforms.
 
 ---
 
@@ -96,7 +105,7 @@ A complete, privacy-focused **Windows desktop application** that brings together
 | **Desktop Shell** | Tauri 2, Rust, NSIS/MSI Updater, System Tray, Notifications |
 | **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS, Zustand, React Router |
 | **UI & Charts** | Lucide Icons, Framer Motion, Recharts, React Markdown (`remark-gfm`) |
-| **Persistence** | SQLite 3 (`rusqlite` bundled), Migrations `001`–`005`, Exact Integer Finance |
+| **Persistence & Sync** | SQLite 3 (`rusqlite` bundled), Migrations `001`–`007`, Local Wi-Fi Direct Sync, Exact Integer Finance |
 | **Local AI & RAG** | Ollama (`127.0.0.1`), `nomic-embed-text`, Cosine Vector Search |
 | **Testing** | Vitest, React Testing Library, Rust Unit Tests (`cargo test`) |
 

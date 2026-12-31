@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   ShieldCheck,
   Database,
@@ -18,12 +19,14 @@ import {
   Zap,
   RefreshCw,
   DownloadCloud,
+  Wifi,
 } from 'lucide-react';
 import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { api, formatBytes, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PageHeader, StatusPill } from '@/components/ui/Clay';
+import { SyncPanel } from '@/components/SyncPanel';
 
 interface ApiKeyRow {
   id: string;
@@ -49,9 +52,17 @@ const PROVIDER_PRESETS = [
   { id: 'custom', name: 'Custom (OpenAI-compatible)', base_url: '', model_name: '' },
 ];
 
-export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 'general' | 'appearance' | 'data' | 'backups' | 'ai' | 'privacy' }) {
+export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 'general' | 'appearance' | 'sync' | 'data' | 'backups' | 'ai' | 'privacy' }) {
   const { settings, setSetting, loadSettings, toast } = useAppStore();
+  const location = useLocation();
   const [tab, setTab] = useState(initialTab);
+
+  useEffect(() => {
+    const paramTab = new URLSearchParams(location.search).get('tab');
+    if (paramTab && ['general', 'appearance', 'sync', 'data', 'backups', 'ai', 'privacy'].includes(paramTab)) {
+      setTab(paramTab as typeof tab);
+    }
+  }, [location.search]);
   const [storage, setStorage] = useState<{ data_root: string; db_path: string; db_size_bytes: number; backup_count: number; attachments_size_bytes: number; dpapi_active: boolean; app_lock_enabled: boolean; version: string } | null>(null);
   const [privacy, setPrivacy] = useState<Record<string, unknown> | null>(null);
   const [backups, setBackups] = useState<Array<{ id: string; file_path: string; size_bytes: number; encrypted: boolean; checksum_sha256: string; notes: string; created_at: string }>>([]);
@@ -110,6 +121,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
         {[
           { id: 'general', label: 'General', icon: SettingsIcon },
           { id: 'appearance', label: 'Appearance', icon: Palette },
+          { id: 'sync', label: 'Sync', icon: Wifi },
           { id: 'data', label: 'Data Manager', icon: Database },
           { id: 'backups', label: 'Backups', icon: Archive },
           { id: 'ai', label: 'AI & RAG', icon: Sparkles },
@@ -271,6 +283,8 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
           </label>
         </div>
       )}
+
+      {tab === 'sync' && <SyncPanel mode="desktop" />}
 
       {tab === 'data' && (
         <div className="space-y-4">

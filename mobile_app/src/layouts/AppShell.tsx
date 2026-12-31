@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { listen } from '@tauri-apps/api/event';
 import {
   LayoutDashboard,
   Calendar,
@@ -32,6 +33,7 @@ import {
   X,
   ShieldCheck,
   Lock,
+  Wifi,
   type LucideIcon,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
@@ -108,10 +110,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<Array<{ id: string; title: string; body: string; is_read: boolean }>>([]);
+  const [autoSyncing, setAutoSyncing] = useState(false);
+  const applyingRemoteRef = useRef(false);
+  const syncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location.pathname]);
+
+  // Silent bidirectional Wi-Fi auto-sync when paired with Desktop
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    const runSilentSync = async () => {
+      if (!active || settings.sync_auto_enabled === 'false') return;
+      try {
+        const st = await api<{ paired: boolean }>('get_sync_status');
+        if (!st.paired) return;
+        setAutoSyncing(true);
+        const res = await api<{ applied_rows: number; deleted_rows: number }>('sync_now');
+        if (res.applied_rows > 0 || res.deleted_rows > 0) {
+          applyingRemoteRef.current = true;
+          window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+          window.setTimeout(() => { applyingRemoteRef.current = false; }, 400);
+        }
+        window.dispatchEvent(new CustomEvent('lifeos-sync-updated'));
+      } catch {
+        /* Desktop unreachable on current network — stay silent */
+      } finally {
+        if (active) setAutoSyncing(false);
+      }
+    };
+
+    const initTimer = window.setTimeout(() => void runSilentSync(), 2000);
+    const interval = window.setInterval(() => void runSilentSync(), 30000);
+
+    const onLocalChange = () => {
+      if (applyingRemoteRef.current) return;
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = window.setTimeout(() => void runSilentSync(), 3000);
+    };
+    window.addEventListener('lifeos-data-changed', onLocalChange);
+
+    let unlistenCompleted: (() => void) | undefined;
+    listen('sync-completed', () => {
+      window.dispatchEvent(new CustomEvent('lifeos-sync-updated'));
+    }).then((fn) => { unlistenCompleted = fn; });
+
+    return () => {
+      active = false;
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+      window.removeEventListener('lifeos-data-changed', onLocalChange);
+      if (unlistenCompleted) unlistenCompleted();
+    };
+  }, [settings.sync_auto_enabled]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -294,6 +348,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Plus size={16} strokeWidth={2.5} />
               <span className="hidden md:inline">Quick Add</span>
             </motion.button>
+
+            <button
+              onClick={() => navigate('/settings?tab=sync')}
+              className={`w-10 h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#1F6B43] ${autoSyncing ? 'animate-pulse' : ''}`}
+              title="Local Wi-Fi Sync"
+              aria-label="Open Sync Settings"
+            >
+              <Wifi size={17} />
+            </button>
 
             <button
               onClick={() => navigate('/ai-assistant')}

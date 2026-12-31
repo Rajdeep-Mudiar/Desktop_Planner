@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { listen } from '@tauri-apps/api/event';
 import {
   LayoutDashboard,
   Calendar,
@@ -30,6 +31,7 @@ import {
   PanelLeftOpen,
   ShieldCheck,
   Lock,
+  Wifi,
   type LucideIcon,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
@@ -130,6 +132,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!notifOpen || !isTauri()) return;
     api<typeof notifications>('list_notifications').then(setNotifications).catch(() => {});
   }, [notifOpen]);
+
+  // Listen for live sync updates arriving from paired Mobile device
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlistenCompleted: (() => void) | undefined;
+    let unlistenPaired: (() => void) | undefined;
+    listen('sync-completed', () => {
+      window.dispatchEvent(new CustomEvent('lifeos-sync-updated'));
+      window.dispatchEvent(new CustomEvent('lifeos-data-changed'));
+    }).then((fn) => { unlistenCompleted = fn; });
+    listen<{ peer_name?: string }>('sync-paired', (ev) => {
+      window.dispatchEvent(new CustomEvent('lifeos-sync-updated'));
+      toast(`Paired with ${ev.payload?.peer_name || 'mobile device'}!`);
+    }).then((fn) => { unlistenPaired = fn; });
+    return () => {
+      if (unlistenCompleted) unlistenCompleted();
+      if (unlistenPaired) unlistenPaired();
+    };
+  }, [toast]);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -260,6 +281,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Plus size={16} strokeWidth={2.5} />
               <span className="hidden md:inline">Quick Add</span>
             </motion.button>
+
+            <button
+              onClick={() => navigate('/settings?tab=sync')}
+              className="w-10 h-10 rounded-full clay-btn-secondary flex items-center justify-center text-[#1F6B43]"
+              title="Local Wi-Fi Sync"
+              aria-label="Open Sync Settings"
+            >
+              <Wifi size={17} />
+            </button>
 
             <button
               onClick={() => navigate('/ai-assistant')}

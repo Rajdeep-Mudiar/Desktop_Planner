@@ -3,7 +3,7 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -15,6 +15,7 @@ const MIGRATION_003: &str = include_str!("../../migrations/003_health_metrics.sq
 const MIGRATION_004: &str = include_str!("../../migrations/004_academics_target.sql");
 const MIGRATION_005: &str = include_str!("../../migrations/005_focus_skill.sql");
 const MIGRATION_006: &str = include_str!("../../migrations/006_subtask_estimate.sql");
+const MIGRATION_007: &str = include_str!("../../migrations/007_sync_metadata.sql");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BootstrapConfig {
@@ -22,7 +23,7 @@ pub struct BootstrapConfig {
 }
 
 pub struct AppState {
-    pub conn: Mutex<Connection>,
+    pub conn: Arc<Mutex<Connection>>,
     pub data_root: Mutex<PathBuf>,
     pub master_key: Mutex<[u8; 32]>,
     pub is_locked: Mutex<bool>,
@@ -110,6 +111,7 @@ pub fn open_and_init_db(data_root: &Path) -> AppResult<(Connection, [u8; 32])> {
          PRAGMA busy_timeout = 5000;",
     )?;
     run_migrations(&conn)?;
+    let _ = crate::sync::install_sync_triggers(&conn);
     seed_defaults(&conn)?;
     Ok((conn, key))
 }
@@ -187,6 +189,18 @@ pub fn run_migrations(conn: &Connection) -> AppResult<()> {
         let _ = conn.execute_batch(MIGRATION_006);
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (6, ?1)",
+            params![now_iso()],
+        )?;
+    }
+    let applied_v7: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM schema_migrations WHERE version = 7",
+        [],
+        |r| r.get(0),
+    )?;
+    if applied_v7 == 0 {
+        conn.execute_batch(MIGRATION_007)?;
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (7, ?1)",
             params![now_iso()],
         )?;
     }
@@ -330,6 +344,15 @@ pub fn seed_defaults(conn: &Connection) -> AppResult<()> {
         )?;
     }
 
+    Ok(())
+}
+
+pub fn set_setting_kv(conn: &Connection, key: &str, value: &str) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        params![key, value, crate::sync::sync_timestamp_now()],
+    )?;
     Ok(())
 }
 

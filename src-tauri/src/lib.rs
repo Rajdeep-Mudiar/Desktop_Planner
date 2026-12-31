@@ -4,9 +4,11 @@ mod commands;
 mod database;
 mod error;
 mod security;
+mod sync;
 
-use database::{open_and_init_db, resolve_data_root, AppState};
-use std::sync::Mutex;
+use database::{get_setting, open_and_init_db, resolve_data_root, AppState};
+use std::sync::{Arc, Mutex};
+use sync::{generate_pairing_code, run_sync_server, SyncRuntime, SYNC_PORT};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -19,11 +21,15 @@ pub fn run() {
     let (conn, master_key) = open_and_init_db(&data_root).expect("Failed to initialize LIFE OS database");
 
     let app_state = AppState {
-        conn: Mutex::new(conn),
+        conn: Arc::new(Mutex::new(conn)),
         data_root: Mutex::new(data_root),
         master_key: Mutex::new(master_key),
         is_locked: Mutex::new(false),
     };
+    let sync_runtime = SyncRuntime::default();
+    if let Ok(mut rt) = sync_runtime.0.lock() {
+        rt.pairing_code = generate_pairing_code();
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
@@ -32,7 +38,33 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(app_state)
+        .manage(sync_runtime)
         .setup(|app| {
+            // Auto-start local Wi-Fi sync server on Desktop when enabled
+            let app_handle = app.handle().clone();
+            let state = app.state::<AppState>();
+            let rt = app.state::<SyncRuntime>().inner().clone();
+            let should_start = state
+                .conn
+                .lock()
+                .map(|c| get_setting(&c, "sync_server_enabled", "true") == "true")
+                .unwrap_or(true);
+            if should_start {
+                let conn_arc = state.conn.clone();
+                let key = *state.master_key.lock().expect("master key lock");
+                let (tx, rx) = tokio::sync::watch::channel(false);
+                if let Ok(mut g) = rt.0.lock() {
+                    g.shutdown_tx = Some(tx);
+                }
+                tauri::async_runtime::spawn(run_sync_server(
+                    app_handle,
+                    conn_arc,
+                    key,
+                    rt,
+                    SYNC_PORT,
+                    rx,
+                ));
+            }
             // System tray setup
             let show_item = MenuItem::with_id(app, "show", "Open LIFE OS", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit LIFE OS", true, None::<&str>)?;
@@ -229,6 +261,14 @@ pub fn run() {
             commands::ai_cmd::test_api_key,
             commands::ai_cmd::fetch_api_key_models,
             commands::ai_cmd::fetch_provider_models_raw,
+            // Local Wi-Fi Sync (Desktop <-> Mobile)
+            commands::sync_cmd::get_sync_status,
+            commands::sync_cmd::start_sync_server,
+            commands::sync_cmd::stop_sync_server,
+            commands::sync_cmd::rotate_pairing_code,
+            commands::sync_cmd::unpair_sync_device,
+            commands::sync_cmd::pair_sync_device,
+            commands::sync_cmd::sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running LIFE OS");
