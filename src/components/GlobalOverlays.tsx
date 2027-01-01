@@ -27,9 +27,10 @@ import { parseNaturalTask } from '@/services/nlpParser';
 import { Modal, StatusPill } from '@/components/ui/Clay';
 import { DailyRitualModal } from '@/components/DailyRitualModal';
 import { WeeklyReviewModal } from '@/components/WeeklyReviewModal';
+import { getAllSearchNavItems } from '@/components/ui/navigation';
 
 export function GlobalSearchModal() {
-  const { searchOpen, setSearchOpen, setQuickAddOpen, toast } = useAppStore();
+  const { settings, searchOpen, setSearchOpen, setQuickAddOpen, toast } = useAppStore();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Array<{ type: string; id: string; title: string; subtitle: string; route: string }>>([]);
   const [busy, setBusy] = useState(false);
@@ -161,6 +162,16 @@ export function GlobalSearchModal() {
     (a) => !cmdFilter || a.label.toLowerCase().includes(cmdFilter) || a.hint.toLowerCase().includes(cmdFilter),
   );
 
+  const searchLower = !isCommandMode ? query.trim().toLowerCase() : '';
+  const navMatches = searchLower
+    ? getAllSearchNavItems(settings.gamification_enabled !== 'false').filter(
+        (n) =>
+          n.label.toLowerCase().includes(searchLower) ||
+          n.breadcrumb.toLowerCase().includes(searchLower) ||
+          n.keywords.includes(searchLower),
+      )
+    : [];
+
   const iconFor = (t: string) => {
     switch (t) {
       case 'task': return <CheckSquare size={15} />;
@@ -221,8 +232,41 @@ export function GlobalSearchModal() {
           </div>
         )}
 
+        {navMatches.length > 0 && (
+          <div className="space-y-1 mb-3">
+            <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-ink-muted px-1 mb-1">
+              Pages &amp; Tabs
+            </div>
+            {navMatches.slice(0, 6).map((nav) => {
+              const Icon = nav.icon;
+              return (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    navigate(nav.to);
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-[14px] hover:bg-lavender-tint transition-colors text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-7 h-7 rounded-[9px] bg-lavender-tint text-lavender-dark flex items-center justify-center shrink-0">
+                      <Icon size={14} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-ink truncate">{nav.label}</div>
+                      <div className="text-[11px] text-ink-muted truncate">{nav.breadcrumb}</div>
+                    </div>
+                  </div>
+                  <StatusPill color="mint" className="text-[10px]">Jump</StatusPill>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {busy && <p className="text-[12.5px] text-ink-muted text-center py-4">Searching local database...</p>}
-        {!busy && query.trim() && !isCommandMode && results.length === 0 && (
+        {!busy && query.trim() && !isCommandMode && results.length === 0 && navMatches.length === 0 && (
           <p className="text-[13px] text-ink-muted text-center py-6">No matching local records found.</p>
         )}
         {results.length > 0 && (

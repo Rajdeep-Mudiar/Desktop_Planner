@@ -115,27 +115,36 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
 
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
-      <PageHeader title="Settings & System" subtitle="Preferences, pastel clay themes, local storage, encrypted backups & privacy dashboard" />
+      <PageHeader
+        title={tab === 'data' ? 'Data Manager' : tab === 'backups' ? 'Backups & Restore' : 'Settings'}
+        subtitle={
+          tab === 'data'
+            ? 'Local storage paths, table counts, JSON & CSV exports'
+            : tab === 'backups'
+              ? 'Encrypted snapshots, checksum verification & safe restore'
+              : 'Preferences, pastel clay themes, Wi-Fi sync, AI keys & privacy lock'
+        }
+      />
 
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: 'general', label: 'General', icon: SettingsIcon },
-          { id: 'appearance', label: 'Appearance', icon: Palette },
-          { id: 'sync', label: 'Sync', icon: Wifi },
-          { id: 'data', label: 'Data Manager', icon: Database },
-          { id: 'backups', label: 'Backups', icon: Archive },
-          { id: 'ai', label: 'AI & RAG', icon: Sparkles },
-          { id: 'privacy', label: 'Privacy & Lock', icon: ShieldCheck },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as never)}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
-          >
-            <t.icon size={14} /> {t.label}
-          </button>
-        ))}
-      </div>
+      {tab !== 'data' && tab !== 'backups' && (
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'general', label: 'General', icon: SettingsIcon },
+            { id: 'appearance', label: 'Appearance', icon: Palette },
+            { id: 'sync', label: 'Sync', icon: Wifi },
+            { id: 'ai', label: 'AI & RAG', icon: Sparkles },
+            { id: 'privacy', label: 'Privacy & Lock', icon: ShieldCheck },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id as never)}
+              className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
+            >
+              <t.icon size={14} /> {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tab === 'general' && (
         <div className="clay-card p-6 space-y-4 max-w-2xl">

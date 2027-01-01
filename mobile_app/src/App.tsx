@@ -15,6 +15,7 @@ const HealthPage = React.lazy(() => import('@/pages/health/HealthPage'));
 const FinancePage = React.lazy(() => import('@/pages/finance/FinancePage'));
 const LearningPage = React.lazy(() => import('@/pages/learning/LearningPage'));
 const AcademicsPage = React.lazy(() => import('@/pages/academics/AcademicsPage'));
+const AttendancePage = React.lazy(() => import('@/pages/attendance/AttendancePage'));
 const ProjectsPage = React.lazy(() => import('@/pages/projects/ProjectsPage'));
 const NotesPage = React.lazy(() => import('@/pages/notes/NotesPage'));
 const FocusPage = React.lazy(() => import('@/pages/focus/FocusPage'));
@@ -79,6 +80,7 @@ export default function App() {
               <Route path="/finance" element={<FinancePage />} />
               <Route path="/learning" element={<LearningPage />} />
               <Route path="/academics" element={<AcademicsPage />} />
+              <Route path="/attendance" element={<AttendancePage />} />
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/notes" element={<NotesPage />} />
               <Route path="/focus" element={<FocusPage />} />

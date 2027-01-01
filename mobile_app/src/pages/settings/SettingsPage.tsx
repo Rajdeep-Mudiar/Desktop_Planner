@@ -132,27 +132,36 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
 
   return (
     <div className="space-y-4 sm:space-y-5 max-w-[1440px] mx-auto">
-      <PageHeader title="Settings & System" subtitle="Preferences, pastel clay themes, local storage, encrypted backups & privacy dashboard" />
+      <PageHeader
+        title={tab === 'data' ? 'Data Manager' : tab === 'backups' ? 'Backups & Restore' : 'Settings'}
+        subtitle={
+          tab === 'data'
+            ? 'Local storage paths, table counts, JSON & CSV exports'
+            : tab === 'backups'
+              ? 'Encrypted snapshots, checksum verification & safe restore'
+              : 'Preferences, pastel clay themes, Wi-Fi sync, AI keys & privacy lock'
+        }
+      />
 
-      <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-2 pr-4 sm:pr-0 pb-0.5 sm:flex-wrap">
-        {[
-          { id: 'general', label: 'General', icon: SettingsIcon },
-          { id: 'appearance', label: 'Appearance', icon: Palette },
-          { id: 'sync', label: 'Sync', icon: Wifi },
-          { id: 'data', label: 'Data Manager', icon: Database },
-          { id: 'backups', label: 'Backups', icon: Archive },
-          { id: 'ai', label: 'AI Keys', icon: Sparkles },
-          { id: 'privacy', label: 'Privacy & Lock', icon: ShieldCheck },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as never)}
-            className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
-          >
-            <t.icon size={14} /> {t.label}
-          </button>
-        ))}
-      </div>
+      {tab !== 'data' && tab !== 'backups' && (
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-2 pr-4 sm:pr-0 pb-0.5 sm:flex-wrap">
+          {[
+            { id: 'general', label: 'General', icon: SettingsIcon },
+            { id: 'appearance', label: 'Appearance', icon: Palette },
+            { id: 'sync', label: 'Sync', icon: Wifi },
+            { id: 'ai', label: 'AI Keys', icon: Sparkles },
+            { id: 'privacy', label: 'Privacy & Lock', icon: ShieldCheck },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id as never)}
+              className={`px-4 py-1.5 rounded-full text-[12.5px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${tab === t.id ? 'clay-btn-primary' : 'clay-btn-secondary'}`}
+            >
+              <t.icon size={14} /> {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tab === 'general' && (
         <div className="clay-card p-5 sm:p-6 space-y-4 max-w-2xl">
@@ -236,7 +245,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
 
           <div className="p-4 rounded-[14px] bg-lavender-tint/45 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[13.5px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.5.1'}</div>
+              <div className="text-[13.5px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.5.2'}</div>
               <div className="text-[12px] text-ink-muted mt-0.5">{updateMsg || 'Checks GitHub Releases for newer signed APKs'}</div>
             </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">

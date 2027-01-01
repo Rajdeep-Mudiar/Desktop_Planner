@@ -3,27 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { listen } from '@tauri-apps/api/event';
 import {
-  LayoutDashboard,
-  Calendar,
-  CheckSquare,
-  Target,
-  Repeat,
-  Smile,
-  BookOpenText,
-  Grid3x3,
-  HeartPulse,
-  Wallet,
-  GraduationCap,
-  BookMarked,
-  FolderKanban,
-  FileText,
-  Timer,
-  BarChart3,
-  Trophy,
   Sparkles,
-  Settings,
-  Database,
-  Archive,
   Search,
   Plus,
   Bell,
@@ -32,70 +12,13 @@ import {
   ShieldCheck,
   Lock,
   Wifi,
-  Briefcase,
-  Compass,
-  type LucideIcon,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { api, isTauri } from '@/services/api';
 import { GlobalSearchModal, QuickAddModal, ToastStack, AppLockOverlay } from '@/components/GlobalOverlays';
 import { UpdateBanner } from '@/components/UpdateBanner';
-
-interface NavGroup {
-  label: string;
-  items: Array<{ to: string; label: string; icon: LucideIcon; badge?: string }>;
-}
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    label: 'OVERVIEW',
-    items: [
-      { to: '/', label: 'Dashboard', icon: LayoutDashboard },
-      { to: '/calendar', label: 'Calendar', icon: Calendar },
-      { to: '/tasks', label: 'Tasks', icon: CheckSquare },
-      { to: '/goals', label: 'Goals', icon: Target },
-    ],
-  },
-  {
-    label: 'TRACKING',
-    items: [
-      { to: '/habits', label: 'Habits', icon: Repeat },
-      { to: '/mood', label: 'Mood', icon: Smile },
-      { to: '/journal', label: 'Journal', icon: BookOpenText },
-      { to: '/year-in-pixels', label: 'Year in Pixels', icon: Grid3x3 },
-      { to: '/health', label: 'Health', icon: HeartPulse },
-      { to: '/finance', label: 'Finance', icon: Wallet },
-    ],
-  },
-  {
-    label: 'GROWTH',
-    items: [
-      { to: '/learning', label: 'Learning', icon: BookMarked },
-      { to: '/academics', label: 'Academics', icon: GraduationCap },
-      { to: '/projects', label: 'Projects', icon: FolderKanban },
-      { to: '/notes', label: 'Notes', icon: FileText },
-      { to: '/focus', label: 'Focus Mode', icon: Timer },
-      { to: '/career', label: 'Career & DSA', icon: Briefcase },
-      { to: '/life', label: 'Life Hub', icon: Compass },
-    ],
-  },
-  {
-    label: 'INSIGHTS',
-    items: [
-      { to: '/analytics', label: 'Analytics', icon: BarChart3 },
-      { to: '/achievements', label: 'Achievements', icon: Trophy },
-      { to: '/ai-assistant', label: 'AI Assistant', icon: Sparkles },
-    ],
-  },
-  {
-    label: 'SYSTEM',
-    items: [
-      { to: '/settings', label: 'Settings', icon: Settings },
-      { to: '/data-manager', label: 'Data Manager', icon: Database },
-      { to: '/backup-manager', label: 'Backups', icon: Archive },
-    ],
-  },
-];
+import { HUB_GROUPS, getActiveHub, type HubGroup } from '@/components/ui/navigation';
+import { HubTabBar } from '@/components/ui/HubTabBar';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -245,26 +168,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Nav Groups */}
-        <nav className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-3 min-w-[244px]" aria-label="Main navigation">
-          {NAV_GROUPS.map((group) => {
-            const items =
-              group.label === 'INSIGHTS'
-                ? group.items.filter((i) => i.to !== '/achievements' || settings.gamification_enabled !== 'false')
-                : group.items;
-            return (
-              <div key={group.label}>
-                <div className="px-3 mb-1 text-[10.5px] font-extrabold tracking-wider text-[#3A2E5C]/75">
-                  {group.label}
-                </div>
-                <div className="space-y-0.5">
-                  {items.map((item) => (
-                    <SidebarLink key={item.to} item={item} collapsed={false} active={location.pathname === item.to} />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+        {/* 6 Clean Top-Level Hub Links (no section headers, no scrolling) */}
+        <nav className="flex-1 px-2.5 pt-1 pb-3 space-y-1.5 min-w-[244px]" aria-label="Main navigation">
+          {HUB_GROUPS.map((hub) => (
+            <SidebarLink
+              key={hub.id}
+              hub={hub}
+              collapsed={false}
+              active={getActiveHub(location.pathname)?.id === hub.id}
+            />
+          ))}
         </nav>
 
         {/* Bottom Local-Only Privacy Badge */}
@@ -429,6 +342,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Scrollable Workspace Content */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden px-6 pb-6 pt-1">
+          <HubTabBar />
           {children}
         </main>
       </div>
@@ -443,21 +357,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function SidebarLink({
-  item,
+  hub,
   collapsed,
   active,
 }: {
-  item: { to: string; label: string; icon: LucideIcon };
+  hub: HubGroup;
   collapsed: boolean;
   active: boolean;
 }) {
-  const Icon = item.icon;
+  const Icon = hub.icon;
   return (
     <NavLink
-      to={item.to}
-      title={collapsed ? item.label : undefined}
-      className={`flex items-center gap-2.5 rounded-full transition-all duration-150 ${
-        collapsed ? 'justify-center w-10 h-10 mx-auto' : 'px-3.5 py-2'
+      to={hub.to}
+      title={collapsed ? hub.label : hub.subtitle}
+      className={`flex items-center gap-3 rounded-[18px] transition-all duration-150 ${
+        collapsed ? 'justify-center w-10 h-10 mx-auto' : 'px-3.5 py-2.5'
       } ${
         active
           ? 'bg-[#FFFDFB] text-[#5B43C4] font-extrabold'
@@ -465,8 +379,15 @@ function SidebarLink({
       }`}
       style={active ? { boxShadow: '0 6px 14px -4px rgba(58, 42, 102, 0.22), inset 0 2px 2px #FFFFFF' } : undefined}
     >
-      <Icon size={17} strokeWidth={active ? 2.4 : 2.1} />
-      {!collapsed && <span className="text-[13px] truncate">{item.label}</span>}
+      <Icon size={18} strokeWidth={active ? 2.4 : 2.1} className="shrink-0" />
+      {!collapsed && (
+        <div className="min-w-0 leading-tight">
+          <div className="text-[13.5px] truncate">{hub.label}</div>
+          <div className={`text-[10.5px] truncate mt-0.5 ${active ? 'text-[#5B43C4]/75 font-semibold' : 'text-[#3D3163]/75 font-medium'}`}>
+            {hub.subtitle}
+          </div>
+        </div>
+      )}
     </NavLink>
   );
 }

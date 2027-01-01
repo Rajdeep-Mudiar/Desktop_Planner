@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Archive,
   CheckCircle2,
@@ -33,8 +34,16 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function LifeHubPage() {
   const { settings, toast } = useAppStore();
+  const location = useLocation();
   const sym = settings.currency_symbol || '₹';
   const [tab, setTab] = useState<'ideas' | 'meals' | 'trips' | 'people' | 'vault' | 'vision'>('ideas');
+
+  useEffect(() => {
+    const paramTab = new URLSearchParams(location.search).get('tab');
+    if (paramTab && ['ideas', 'meals', 'trips', 'people', 'vault', 'vision'].includes(paramTab)) {
+      setTab(paramTab as typeof tab);
+    }
+  }, [location.search]);
 
   const [ideas, saveIdeas] = useSyncedList<IdeaItem>('ext_ideas_json', []);
   const [ideaInput, setIdeaInput] = useState('');
