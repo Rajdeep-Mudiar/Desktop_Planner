@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, CheckCircle2, Clock, Printer, Repeat, Smile, Sparkles, Wallet } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clock, Printer, Repeat, Smile, Wallet } from 'lucide-react';
 import { api, formatMoney, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { Modal, PastelBar, StatusPill, formatDisplayDate } from '@/components/ui/Clay';
@@ -106,17 +106,6 @@ export function WeeklyReviewModal({
               ))}
             </div>
           )}
-
-          <div className="p-3.5 rounded-[14px] bg-lavender-tint/45 space-y-1.5">
-            <div className="text-[12px] font-extrabold text-lavender-dark inline-flex items-center gap-1.5">
-              <Sparkles size={13} /> Reflection Prompts
-            </div>
-            <ul className="text-[12px] text-ink-secondary space-y-1 list-disc pl-4">
-              <li>What single win made this week feel meaningful?</li>
-              <li>Which habit or task deserves less friction next week?</li>
-              <li>What is the #1 priority to lock in before Monday?</li>
-            </ul>
-          </div>
 
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={() => window.print()} className="clay-btn-secondary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">

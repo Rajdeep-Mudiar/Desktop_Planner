@@ -880,6 +880,7 @@ export default function CalendarPage() {
         date={selectedDate || inlineDate || today}
         events={events}
         tasks={tasks}
+        onChanged={loadAll}
         onSlotClick={(hourStr) => {
           setTaskForm({ ...DEFAULT_TASK_FORM(selectedDate || inlineDate || today), due_time: hourStr });
           setEditingTask(null);
