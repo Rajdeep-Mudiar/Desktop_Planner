@@ -35,7 +35,8 @@ import {
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { NoteFolder, NoteItem } from '@/types';
-import { ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+import { ConfirmDialog, EmptyState, Modal, PageHeader, SegmentedControl, StatusPill } from '@/components/ui/Clay';
+import { KnowledgeGraphView } from '@/components/KnowledgeGraphView';
 
 type EditorView = 'edit' | 'split' | 'preview';
 type QuickFilter = 'all' | 'pinned' | 'favorites' | 'folder';
@@ -75,6 +76,7 @@ export default function NotesPage() {
   const [sortMode, setSortMode] = useState<SortMode>('updated');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editorView, setEditorView] = useState<EditorView>('edit');
+  const [pageMode, setPageMode] = useState<'notes' | 'graph'>('notes');
   const [backlinksOpen, setBacklinksOpen] = useState(true);
   const [focusWriting, setFocusWriting] = useState(false);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
@@ -577,7 +579,17 @@ export default function NotesPage() {
         title="Notes & Knowledge"
         subtitle="Markdown, folders, [[wikilinks]], backlinks & local AI RAG indexing controls"
         actions={
-          <div className="grid grid-cols-[1fr_1fr_1.2fr] sm:flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <SegmentedControl
+              value={pageMode}
+              onChange={setPageMode}
+              size="sm"
+              options={[
+                { id: 'notes', label: 'Notes' },
+                { id: 'graph', label: 'Graph' },
+              ]}
+            />
+            <div className="grid grid-cols-[1fr_1fr_1.2fr] sm:flex items-center gap-2 w-full sm:w-auto">
             <motion.button
               type="button"
               whileHover={{ scale: 1.03 }}
@@ -599,6 +611,7 @@ export default function NotesPage() {
             <button onClick={startNew} className="clay-btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 h-10 text-[12.5px] font-bold whitespace-nowrap">
               <Plus size={15} /> New Note
             </button>
+            </div>
           </div>
         }
       />
@@ -628,6 +641,16 @@ export default function NotesPage() {
         )}
       </AnimatePresence>
 
+      {pageMode === 'graph' ? (
+        <KnowledgeGraphView
+          notes={allNotes}
+          selectedId={selectedId}
+          onSelectNote={(n) => {
+            selectNote(n);
+            setPageMode('notes');
+          }}
+        />
+      ) : (
       <div className="flex flex-col lg:flex-row gap-3.5 sm:gap-4 min-h-[560px] items-stretch w-full">
         {/* Desktop Collapsible Folders & Filters Sidebar */}
         {isDesktop && (
@@ -994,6 +1017,7 @@ export default function NotesPage() {
           )}
         </form>
       </div>
+      )}
 
       {/* Create / Rename Folder Modal */}
       <Modal

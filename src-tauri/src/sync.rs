@@ -82,6 +82,11 @@ pub const SYNC_SETTING_KEYS: &[&str] = &[
     "gamification_enabled",
     "reduced_motion",
     "animations_enabled",
+    "finance_subscriptions_json",
+    "academics_grades_json",
+    "ritual_morning_last_date",
+    "ritual_evening_last_date",
+    "habit_freezes_json",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

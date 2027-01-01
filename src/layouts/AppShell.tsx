@@ -113,7 +113,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen(true);
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        (e.key.toLowerCase() === 'n' || e.code === 'Space')
+      ) {
         e.preventDefault();
         setQuickAddOpen(true);
       } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
@@ -149,6 +153,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       if (unlistenCompleted) unlistenCompleted();
       if (unlistenPaired) unlistenPaired();
+    };
+  }, [toast]);
+
+  // Lightweight local due-time reminder checker (fires once per task per session)
+  useEffect(() => {
+    if (!isTauri()) return;
+    const checkReminders = async () => {
+      try {
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const curMin = now.getHours() * 60 + now.getMinutes();
+        const tasks = await api<Array<{ id: string; title: string; status: string; due_date?: string | null; due_time?: string | null }>>('list_tasks');
+        for (const t of tasks) {
+          if (t.status === 'done' || t.due_date !== today || !t.due_time) continue;
+          const parts = t.due_time.split(':').map(Number);
+          if (parts.length < 2 || parts.some(Number.isNaN)) continue;
+          const dueMin = parts[0] * 60 + parts[1];
+          const diff = dueMin - curMin;
+          if (diff >= -5 && diff <= 15) {
+            const key = `lifeos_reminded_${today}_${t.id}`;
+            if (sessionStorage.getItem(key)) continue;
+            sessionStorage.setItem(key, '1');
+            const label = diff <= 0 ? 'due now' : `due in ${diff} min`;
+            toast(`Reminder: "${t.title}" is ${label}`, 'info');
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              new Notification('LIFE OS Reminder', { body: `${t.title} (${label})` });
+            }
+          }
+        }
+      } catch {
+        /* ignore background reminder errors */
+      }
+    };
+    const init = window.setTimeout(() => void checkReminders(), 4000);
+    const interval = window.setInterval(() => void checkReminders(), 60000);
+    return () => {
+      window.clearTimeout(init);
+      window.clearInterval(interval);
     };
   }, [toast]);
 

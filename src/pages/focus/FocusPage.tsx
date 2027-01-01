@@ -20,6 +20,7 @@ import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { ProjectItem, Task } from '@/types';
 import { PageHeader, PastelBar, StatusPill } from '@/components/ui/Clay';
+import { AmbientSoundMixer } from '@/components/AmbientSoundMixer';
 
 type FocusModeId = 'pomodoro' | 'deep_work' | 'short_break' | 'long_break' | 'custom';
 
@@ -728,6 +729,9 @@ export default function FocusPage() {
           </div>
         </div>
       </div>
+
+      {/* Offline Web Audio Ambient Sound Mixer */}
+      <AmbientSoundMixer />
     </div>
   );
 }

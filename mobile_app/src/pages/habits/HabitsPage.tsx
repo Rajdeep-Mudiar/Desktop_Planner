@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Flame, Trash2, Check, Coffee, Repeat } from 'lucide-react';
+import { Plus, Flame, Trash2, Check, Coffee, Repeat, Snowflake } from 'lucide-react';
 import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PASTEL_STYLES, type Habit, type PastelColor } from '@/types';
@@ -167,16 +167,33 @@ export default function HabitsPage() {
                         </StatusPill>
                       </td>
                       <td className="text-right">
-                        <button onClick={() => setDeleteTarget(h)} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] inline-flex items-center justify-center text-[#A32D27]" aria-label="Delete habit">
-                          <Trash2 size={14} />
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void toggleDay(h, today, true)}
+                            title="Freeze / Rest Day for today (protects your streak)"
+                            aria-label={`Freeze streak for ${h.name} today`}
+                            className={`w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors ${
+                              h.logs.find((l) => l.log_date === today)?.status === 'rest'
+                                ? 'bg-butter-tint text-butter-dark'
+                                : 'hover:bg-sky-tint text-sky-dark'
+                            }`}
+                          >
+                            <Snowflake size={14} />
+                          </button>
+                          <button onClick={() => setDeleteTarget(h)} className="w-8 h-8 rounded-full hover:bg-[#FDE6E4] inline-flex items-center justify-center text-[#A32D27]" aria-label="Delete habit">
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-            <p className="text-[11.5px] text-ink-muted mt-2">Tip: Right-click any day cell to mark it as a gentle Rest Day (keeps your streak intact).</p>
+            <p className="text-[11.5px] text-ink-muted mt-2 inline-flex items-center gap-1.5">
+              <Snowflake size={12} className="text-sky-dark" /> Tap the snowflake button to use a gentle Streak Freeze / Rest Day for today.
+            </p>
           </div>
 
           {/* 28-Day Heatmaps */}

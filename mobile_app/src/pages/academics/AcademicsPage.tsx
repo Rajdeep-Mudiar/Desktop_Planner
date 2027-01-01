@@ -15,6 +15,7 @@ import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { PastelColor } from '@/types';
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import { GpaCalculatorPanel } from '@/components/GpaCalculatorPanel';
 
 interface SubjectRow {
   id: string;
@@ -407,6 +408,9 @@ export default function AcademicsPage() {
           })}
         </div>
       )}
+
+      {/* GPA & Weighted Grade Calculator */}
+      <GpaCalculatorPanel subjects={filteredSubjects} />
 
       {/* Add / Edit Subject Modal with Persistent Labels */}
       <Modal

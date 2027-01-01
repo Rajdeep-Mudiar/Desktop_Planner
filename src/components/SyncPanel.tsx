@@ -12,6 +12,7 @@ import {
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { StatusPill } from '@/components/ui/Clay';
+import { QrCodeSvg } from '@/components/QrCodeSvg';
 
 export interface SyncStatus {
   paired: boolean;
@@ -310,6 +311,35 @@ export function SyncPanel({ mode = 'desktop' }: { mode?: 'desktop' | 'mobile' })
               </div>
             </div>
 
+            {primaryAddr && status?.pairing_code && (
+              <div className="p-4 rounded-[18px] bg-white border border-[rgba(107,82,214,0.16)] flex flex-col sm:flex-row items-center gap-4">
+                <div className="p-2 rounded-[16px] bg-white shadow-sm border border-gray-100 shrink-0">
+                  <QrCodeSvg
+                    value={`lifeos-sync://pair?url=${encodeURIComponent(primaryAddr)}&code=${encodeURIComponent(status.pairing_code)}`}
+                    size={136}
+                  />
+                </div>
+                <div className="space-y-1.5 text-center sm:text-left min-w-0">
+                  <div className="text-[14px] font-extrabold text-ink">Scan or Copy Pair Link</div>
+                  <p className="text-[12px] text-ink-secondary">
+                    Skip typing manually — copy this one-tap pair link or scan the QR code from your phone camera / LIFE OS Mobile.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText(
+                        'pairlink',
+                        `lifeos-sync://pair?url=${encodeURIComponent(primaryAddr)}&code=${encodeURIComponent(status.pairing_code)}`,
+                      )
+                    }
+                    className="clay-btn-secondary px-3.5 py-1.5 text-[12px] font-bold inline-flex items-center gap-1.5"
+                  >
+                    {copiedKey === 'pairlink' ? <Check size={13} /> : <Copy size={13} />} Copy Pair Link
+                  </button>
+                </div>
+              </div>
+            )}
+
             {status?.last_error && (
               <div className="p-3 rounded-[14px] bg-peach-tint text-peach-dark text-[12.5px] font-bold">
                 {status.last_error}
@@ -361,13 +391,29 @@ export function SyncPanel({ mode = 'desktop' }: { mode?: 'desktop' | 'mobile' })
               </div>
               <div>
                 <label className="block text-[12px] font-bold text-ink-secondary mb-1">
-                  Desktop Wi-Fi Address
+                  Desktop Wi-Fi Address (or paste Pair Link)
                 </label>
                 <input
                   required
                   value={peerUrl}
-                  onChange={(e) => setPeerUrl(e.target.value)}
-                  placeholder="e.g., 192.168.1.42:47821"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.toLowerCase().includes('lifeos-sync://')) {
+                      try {
+                        const parsed = new URL(val.trim());
+                        const u = parsed.searchParams.get('url');
+                        const c = parsed.searchParams.get('code');
+                        if (u) setPeerUrl(u);
+                        if (c) setCodeInput(c);
+                        toast('Pair link parsed! Tap Pair & Sync Now.');
+                        return;
+                      } catch {
+                        /* fall back to raw text */
+                      }
+                    }
+                    setPeerUrl(val);
+                  }}
+                  placeholder="e.g., 192.168.1.42:47821 or paste link"
                   className="clay-input w-full px-3.5 py-2.5 text-[14px] font-mono"
                 />
                 <p className="text-[11px] font-semibold text-ink-muted mt-1">

@@ -34,7 +34,8 @@ import {
 import { api, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { NoteFolder, NoteItem } from '@/types';
-import { ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+import { ConfirmDialog, EmptyState, Modal, PageHeader, SegmentedControl, StatusPill } from '@/components/ui/Clay';
+import { KnowledgeGraphView } from '@/components/KnowledgeGraphView';
 
 type EditorView = 'edit' | 'split' | 'preview';
 type QuickFilter = 'all' | 'pinned' | 'favorites' | 'folder';
@@ -74,6 +75,7 @@ export default function NotesPage() {
   const [sortMode, setSortMode] = useState<SortMode>('updated');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editorView, setEditorView] = useState<EditorView>('edit');
+  const [pageMode, setPageMode] = useState<'notes' | 'graph'>('notes');
   const [backlinksOpen, setBacklinksOpen] = useState(true);
   const [focusWriting, setFocusWriting] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -321,6 +323,15 @@ export default function NotesPage() {
         subtitle="Markdown, folders, [[wikilinks]], backlinks & local AI RAG indexing controls"
         actions={
           <>
+            <SegmentedControl
+              value={pageMode}
+              onChange={setPageMode}
+              size="sm"
+              options={[
+                { id: 'notes', label: 'Notes' },
+                { id: 'graph', label: 'Graph' },
+              ]}
+            />
             <motion.button
               type="button"
               whileHover={{ scale: 1.03 }}
@@ -346,6 +357,16 @@ export default function NotesPage() {
         }
       />
 
+      {pageMode === 'graph' ? (
+        <KnowledgeGraphView
+          notes={allNotes}
+          selectedId={selectedId}
+          onSelectNote={(n) => {
+            selectNote(n);
+            setPageMode('notes');
+          }}
+        />
+      ) : (
       <div className="flex flex-col lg:flex-row gap-4 min-h-[600px] items-stretch">
         {/* Collapsible Folders & Filters Sidebar (268px expanded ↔ 56px icon rail ↔ 0px in Focus mode) */}
         <motion.aside
@@ -904,6 +925,7 @@ export default function NotesPage() {
           )}
         </form>
       </div>
+      )}
 
       {/* Create / Rename Folder Modal */}
       <Modal

@@ -276,6 +276,26 @@ export default function DashboardPage() {
                   <Plus size={16} strokeWidth={2.5} /> Create New Task
                 </button>
                 <button
+                  type="button"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent('lifeos-open-ritual', {
+                        detail: { mode: clock.getHours() < 16 ? 'morning' : 'evening' },
+                      }),
+                    )
+                  }
+                  className="clay-btn-secondary inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold"
+                >
+                  {clock.getHours() < 16 ? 'Morning Kickoff' : 'Evening Wind-Down'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('lifeos-open-weekly-review'))}
+                  className="clay-btn-secondary inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold"
+                >
+                  Weekly Review
+                </button>
+                <button
                   onClick={() => setCustomizeOpen(true)}
                   className="clay-btn-secondary inline-flex items-center gap-1.5 px-4 py-2.5 text-[13px] font-bold"
                 >
