@@ -34,6 +34,8 @@ import {
   ShieldCheck,
   Lock,
   Wifi,
+  Briefcase,
+  Compass,
   type LucideIcon,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
@@ -75,6 +77,8 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/projects', label: 'Projects', icon: FolderKanban },
       { to: '/notes', label: 'Notes', icon: FileText },
       { to: '/focus', label: 'Focus Mode', icon: Timer },
+      { to: '/career', label: 'Career & DSA', icon: Briefcase },
+      { to: '/life', label: 'Life Hub', icon: Compass },
     ],
   },
   {

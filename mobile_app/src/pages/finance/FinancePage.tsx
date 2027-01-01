@@ -6,6 +6,7 @@ import { useAppStore } from '@/stores/appStore';
 import type { FinanceOverview } from '@/types';
 import { EmptyState, Modal, PageHeader, PastelBar, StatusPill } from '@/components/ui/Clay';
 import { SubscriptionsPanel } from '@/components/SubscriptionsPanel';
+import { FinanceExtrasPanel } from '@/components/FinanceExtrasPanel';
 
 const CATEGORIES = ['Food', 'Transportation', 'Education', 'Shopping', 'Entertainment', 'Subscriptions', 'Personal', 'Salary', 'Other'];
 const PIE_COLORS = ['#9B84F0', '#F2A58A', '#74C99A', '#F8CA57', '#ED8CB3', '#7CB1EE', '#B5A0F0', '#63C29F'];
@@ -265,6 +266,13 @@ export default function FinancePage() {
         accountId={fin?.accounts[0]?.id}
         currencySymbol={sym}
         onLoggedPayment={() => void loadFinance()}
+      />
+
+      {/* Quick Expense Chips, Impulse Wishlist & Split IOUs */}
+      <FinanceExtrasPanel
+        accountId={fin?.accounts[0]?.id}
+        currencySymbol={sym}
+        onLoggedExpense={() => void loadFinance()}
       />
 
       {/* Add Transaction Modal */}

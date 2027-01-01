@@ -26,6 +26,7 @@ import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { JournalEntry } from '@/types';
 import { ConfirmDialog, PageHeader, SegmentedControl, StatusPill, formatDisplayDate } from '@/components/ui/Clay';
+import { DecisionJournalPanel } from '@/components/DecisionJournalPanel';
 
 const TEMPLATES: Record<string, string> = {
   morning: '## Morning Intention\n\n- Top 1 priority today:\n- Something I am looking forward to:\n- How I want to feel tonight:\n',
@@ -470,6 +471,8 @@ export default function JournalPage() {
           )}
         </form>
       </div>
+
+      <DecisionJournalPanel />
 
       <ConfirmDialog
         open={!!deleteTarget}

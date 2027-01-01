@@ -31,6 +31,7 @@ import { api, formatMoney, isTauri } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { PastelColor } from '@/types';
 import { PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import { WrappedModal } from '@/components/WrappedModal';
 
 interface Report {
   window_days: number;
@@ -105,6 +106,7 @@ export default function AnalyticsPage() {
   const { settings, toast } = useAppStore();
   const navigate = useNavigate();
   const [days, setDays] = useState(30);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
   const [rep, setRep] = useState<Report | null>(null);
   const sym = settings.currency_symbol || '₹';
 
@@ -264,6 +266,9 @@ export default function AnalyticsPage() {
             </button>
             <button onClick={() => window.print()} className="clay-btn-primary px-4 py-2 text-[12.5px] font-bold inline-flex items-center gap-1.5">
               <Printer size={14} /> Print / PDF
+            </button>
+            <button onClick={() => setWrappedOpen(true)} className="clay-btn-secondary px-4 py-2 text-[12.5px] font-bold">
+              Wrapped
             </button>
           </div>
         }
@@ -493,6 +498,27 @@ export default function AnalyticsPage() {
           )}
         </div>
       </div>
+
+      {/* Personal Correlations Insight */}
+      {rep && rep.daily_trend.length > 0 && (() => {
+        const goodSleep = rep.daily_trend.filter((d) => (d.sleep_hours ?? 0) >= 7);
+        const lowSleep = rep.daily_trend.filter((d) => (d.sleep_hours ?? 0) > 0 && (d.sleep_hours ?? 0) < 7);
+        const avg = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+        const gsTasks = avg(goodSleep.map((d) => d.tasks_done));
+        const lsTasks = avg(lowSleep.map((d) => d.tasks_done));
+        return (
+          <div className="clay-card p-4 sm:p-5 space-y-1.5">
+            <h3 className="text-[14.5px] font-extrabold text-ink">Personal Insights</h3>
+            <p className="text-[12.5px] text-ink-secondary">
+              {goodSleep.length > 0 && lowSleep.length > 0
+                ? `On days you sleep 7h+, you complete ${gsTasks.toFixed(1)} tasks vs ${lsTasks.toFixed(1)} on shorter sleep days.`
+                : `You averaged ${(rep.focus_minutes / Math.max(1, days)).toFixed(0)} focus min/day and ${((rep.tasks_done) / Math.max(1, days)).toFixed(1)} completed tasks/day over the last ${days} days.`}
+            </p>
+          </div>
+        );
+      })()}
+
+      <WrappedModal open={wrappedOpen} onClose={() => setWrappedOpen(false)} />
     </div>
   );
 }

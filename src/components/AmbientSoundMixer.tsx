@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CloudRain, Flame, Headphones, Volume2, VolumeX, Waves, Wind } from 'lucide-react';
+import { CloudRain, Flame, Headphones, Music, Pause, Play, Volume2, VolumeX, Waves, Wind } from 'lucide-react';
 import { StatusPill } from '@/components/ui/Clay';
 
 type ChannelId = 'rain' | 'brown' | 'fireplace' | 'hum';
@@ -65,6 +65,9 @@ export function AmbientSoundMixer() {
   });
   const [muted, setMuted] = useState(false);
   const audioRef = useRef<AudioNodes | null>(null);
+  const [localTrackName, setLocalTrackName] = useState('');
+  const [localPlaying, setLocalPlaying] = useState(false);
+  const localAudioEl = useRef<HTMLAudioElement | null>(null);
 
   const ensureAudio = (): AudioNodes | null => {
     if (audioRef.current) return audioRef.current;
@@ -250,6 +253,57 @@ export function AmbientSoundMixer() {
         })}
       </div>
       <p className="text-[11px] text-ink-muted">Generated locally offline — zero streaming or downloads.</p>
+
+      {/* Local Offline Music Player */}
+      <div className="pt-2.5 border-t border-[rgba(60,48,92,0.08)] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Music size={14} className="text-[#6B52D6] shrink-0" />
+          <span className="text-[12px] font-bold text-ink truncate">
+            {localTrackName || 'Play local audio (.mp3 / .flac / .wav)'}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <label className="clay-btn-secondary px-3 py-1 text-[11px] font-bold cursor-pointer">
+            Pick File
+            <input
+              type="file"
+              accept="audio/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const url = URL.createObjectURL(file);
+                if (!localAudioEl.current) {
+                  localAudioEl.current = new Audio();
+                  localAudioEl.current.loop = true;
+                }
+                localAudioEl.current.src = url;
+                setLocalTrackName(file.name);
+                void localAudioEl.current.play().then(() => setLocalPlaying(true)).catch(() => {});
+              }}
+            />
+          </label>
+          {localTrackName && (
+            <button
+              type="button"
+              onClick={() => {
+                const el = localAudioEl.current;
+                if (!el) return;
+                if (el.paused) {
+                  void el.play().then(() => setLocalPlaying(true));
+                } else {
+                  el.pause();
+                  setLocalPlaying(false);
+                }
+              }}
+              className="clay-btn-primary w-7 h-7 flex items-center justify-center"
+              aria-label={localPlaying ? 'Pause local audio' : 'Play local audio'}
+            >
+              {localPlaying ? <Pause size={12} /> : <Play size={12} />}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -236,7 +236,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
 
           <div className="p-4 rounded-[14px] bg-lavender-tint/45 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[13.5px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.4.0'}</div>
+              <div className="text-[13.5px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.5.0'}</div>
               <div className="text-[12px] text-ink-muted mt-0.5">{updateMsg || 'Checks GitHub Releases for newer signed APKs'}</div>
             </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
@@ -470,6 +470,12 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
         <div className="space-y-4">
           <div className="clay-card p-6 space-y-3.5 max-w-2xl">
             <h2 className="text-[17px] font-extrabold text-ink">Create Backup</h2>
+            <ToggleRow
+              title="Scheduled Auto-Backups"
+              description="Keep last 7 local snapshots automatically whenever enabled"
+              checked={settings.auto_backup_enabled === 'true'}
+              onChange={(next) => void setSetting('auto_backup_enabled', String(next))}
+            />
             <p className="text-[13px] text-ink-muted">Provide a passphrase to create an Argon2id + AES-256-GCM encrypted <code>.lifeosbak</code> snapshot, or leave blank for a plain SQLite backup.</p>
             <div className="flex flex-wrap gap-2.5">
               <input type="password" value={bakPass} onChange={(e) => setBakPass(e.target.value)} placeholder="Backup passphrase (optional but recommended)" className="clay-input flex-1 px-3.5 py-2 text-[13.5px] w-full sm:w-auto sm:min-w-[240px]" />

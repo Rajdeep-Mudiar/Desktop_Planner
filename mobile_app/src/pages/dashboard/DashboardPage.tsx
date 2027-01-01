@@ -29,6 +29,7 @@ import { api, formatMoney, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PASTEL_STYLES, type CalendarEvent, type Goal, type Habit, type PastelColor, type Task } from '@/types';
 import { EmptyState, Modal, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import { DashboardExtrasBar } from '@/components/DashboardExtrasBar';
 
 interface Summary {
   today: string;
@@ -738,6 +739,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-5 max-w-[1440px] mx-auto">
+      <DashboardExtrasBar dailyProgress={summary?.daily_progress ?? 0} level={summary?.level ?? 1} />
       {widgets.filter((w) => w.visible).map((w) => renderWidget(w.id))}
 
       <Modal open={customizeOpen} onClose={() => setCustomizeOpen(false)} title="Customize Dashboard" subtitle="Show, hide, or reorder dashboard sections">

@@ -4,6 +4,7 @@ import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PASTEL_STYLES, type Habit, type PastelColor } from '@/types';
 import { ColorPicker, ConfirmDialog, EmptyState, Modal, PageHeader, PastelBar, StatusPill } from '@/components/ui/Clay';
+import { RoutineAndQuitPanel } from '@/components/RoutineAndQuitPanel';
 
 export default function HabitsPage() {
   const { toast } = useAppStore();
@@ -287,6 +288,7 @@ export default function HabitsPage() {
           }
         }}
       />
+      <RoutineAndQuitPanel />
     </div>
   );
 }

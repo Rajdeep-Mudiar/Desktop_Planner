@@ -18,6 +18,7 @@ import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import { PASTEL_STYLES, type CalendarEvent, type PastelColor, type Task } from '@/types';
 import { ColorPicker, ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
+import { TimeBlockDayView } from '@/components/TimeBlockDayView';
 import { CategoryCombobox, saveTaskCategory } from '@/components/ui/CategoryCombobox';
 
 const DEFAULT_EVENT_FORM = (date: string) => ({
@@ -874,6 +875,17 @@ export default function CalendarPage() {
           </div>
         </div>
       </Modal>
+
+      <TimeBlockDayView
+        date={selectedDate || inlineDate || today}
+        events={events}
+        tasks={tasks}
+        onSlotClick={(hourStr) => {
+          setTaskForm({ ...DEFAULT_TASK_FORM(selectedDate || inlineDate || today), due_time: hourStr });
+          setEditingTask(null);
+          setTaskModalOpen(true);
+        }}
+      />
 
       {/* Create / Edit Event Modal */}
       <Modal open={eventModalOpen} onClose={() => { setEventModalOpen(false); setEditingEvent(null); }} title={editingEvent ? 'Edit Event' : 'Schedule Event'}>

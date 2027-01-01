@@ -16,6 +16,7 @@ import { useAppStore } from '@/stores/appStore';
 import type { PastelColor } from '@/types';
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
 import { GpaCalculatorPanel } from '@/components/GpaCalculatorPanel';
+import { ExamCountdownPanel } from '@/components/ExamCountdownPanel';
 
 interface SubjectRow {
   id: string;
@@ -411,6 +412,9 @@ export default function AcademicsPage() {
 
       {/* GPA & Weighted Grade Calculator */}
       <GpaCalculatorPanel subjects={filteredSubjects} />
+
+      {/* Exam Countdowns & Revision Targets */}
+      <ExamCountdownPanel />
 
       {/* Add / Edit Subject Modal with Persistent Labels */}
       <Modal

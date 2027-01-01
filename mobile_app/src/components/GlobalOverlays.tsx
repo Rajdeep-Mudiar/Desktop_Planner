@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { api, parseMoneyToMinor, todayStr } from '@/services/api';
+import { parseNaturalTask } from '@/services/nlpParser';
 import { Modal, StatusPill } from '@/components/ui/Clay';
 import { DailyRitualModal } from '@/components/DailyRitualModal';
 import { WeeklyReviewModal } from '@/components/WeeklyReviewModal';
@@ -276,18 +277,21 @@ export function QuickAddModal() {
     setSaving(true);
     try {
       if (kind === 'task') {
+        const parsed = parseNaturalTask(title.trim());
         const parsedEst = parseInt(estimatedMinutes, 10);
+        const finalEst = Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : parsed.estimated_minutes;
         await api('create_task', {
           input: {
-            title: title.trim(),
-            priority: 'medium',
-            category: 'Personal',
-            due_date: dueDate,
-            estimated_minutes: Number.isFinite(parsedEst) && parsedEst > 0 ? parsedEst : null,
+            title: parsed.title,
+            priority: parsed.priority || 'medium',
+            category: parsed.category || 'Personal',
+            due_date: parsed.due_date || dueDate,
+            due_time: parsed.due_time || null,
+            estimated_minutes: finalEst || null,
             status: 'todo',
           },
         });
-        toast('Task captured!');
+        toast(parsed.due_time || parsed.category || parsed.priority ? 'Smart task captured!' : 'Task captured!');
       } else if (kind === 'goal') {
         await api('create_goal', {
           input: { title: title.trim(), category: 'Personal development', horizon: 'annual', planning_year: 2027, target_date: dueDate, color: 'blush' },
@@ -348,9 +352,35 @@ export function QuickAddModal() {
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={kind === 'task' ? 'e.g., Review DSA notes' : kind === 'expense' ? 'e.g., Coffee & lunch' : 'Enter title...'}
+            placeholder={
+              kind === 'task'
+                ? 'e.g., Submit OS lab tomorrow 6pm 45m #academics high'
+                : kind === 'expense'
+                ? 'e.g., Coffee & lunch'
+                : 'Enter title...'
+            }
             className="clay-input w-full px-3.5 py-2.5 text-[14px]"
           />
+          {kind === 'task' && title.trim() && (() => {
+            const p = parseNaturalTask(title);
+            const chips = [
+              p.due_date ? `Date: ${p.due_date}` : null,
+              p.due_time ? `Time: ${p.due_time}` : null,
+              p.estimated_minutes ? `${p.estimated_minutes}m` : null,
+              p.category ? `#${p.category}` : null,
+              p.priority ? `Priority: ${p.priority}` : null,
+            ].filter(Boolean) as string[];
+            if (chips.length === 0) return null;
+            return (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {chips.map((c) => (
+                  <StatusPill key={c} color="lavender" className="text-[10.5px]">
+                    {c}
+                  </StatusPill>
+                ))}
+              </div>
+            );
+          })()}
         </div>
         {kind === 'note' && (
           <div>

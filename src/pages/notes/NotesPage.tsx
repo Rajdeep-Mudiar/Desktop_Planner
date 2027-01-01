@@ -350,6 +350,33 @@ export default function NotesPage() {
             <button onClick={openCreateFolder} className="clay-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-bold">
               <FolderPlus size={15} /> Folder
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (allNotes.length === 0) {
+                  toast('No notes to export yet', 'info');
+                  return;
+                }
+                const mdBundle = allNotes
+                  .map(
+                    (n) =>
+                      `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: [${(n.tags || []).join(', ')}]\nupdated: ${n.updated_at}\n---\n\n${n.content || ''}`,
+                  )
+                  .join('\n\n\n---\n\n\n');
+                const blob = new Blob([mdBundle], { type: 'text/markdown;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `LIFE-OS-Notes-Export.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+                toast(`Exported ${allNotes.length} notes as Markdown!`);
+              }}
+              className="clay-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-[12.5px] font-bold"
+              title="Export notes as Obsidian-compatible Markdown"
+            >
+              Export .md
+            </button>
             <button onClick={startNew} className="clay-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-bold">
               <Plus size={16} /> New Note
             </button>

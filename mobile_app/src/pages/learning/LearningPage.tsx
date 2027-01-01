@@ -16,6 +16,8 @@ import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { PastelColor } from '@/types';
 import { ColorPicker, ConfirmDialog, EmptyState, Modal, PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import { FlashcardsPanel } from '@/components/FlashcardsPanel';
+import { ReadingListPanel } from '@/components/ReadingListPanel';
 
 interface SkillRow {
   id: string;
@@ -470,6 +472,10 @@ export default function LearningPage() {
           </>
         )}
       </section>
+
+      {/* Spaced-Repetition Flashcards & Reading/Media Tracker */}
+      <FlashcardsPanel />
+      <ReadingListPanel />
 
       {/* Create / Edit Skill Modal */}
       <Modal open={skillModal} onClose={() => { setSkillModal(false); setEditingSkill(null); }} title={editingSkill ? 'Edit Skill' : 'Add Skill'}>

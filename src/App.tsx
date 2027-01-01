@@ -22,6 +22,8 @@ const AnalyticsPage = React.lazy(() => import('@/pages/analytics/AnalyticsPage')
 const AchievementsPage = React.lazy(() => import('@/pages/achievements/AchievementsPage'));
 const AiAssistantPage = React.lazy(() => import('@/pages/ai-assistant/AiAssistantPage'));
 const SettingsPage = React.lazy(() => import('@/pages/settings/SettingsPage'));
+const CareerHubPage = React.lazy(() => import('@/pages/career/CareerHubPage'));
+const LifeHubPage = React.lazy(() => import('@/pages/life/LifeHubPage'));
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -83,6 +85,8 @@ export default function App() {
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/achievements" element={<AchievementsPage />} />
               <Route path="/ai-assistant" element={<AiAssistantPage />} />
+              <Route path="/career" element={<CareerHubPage />} />
+              <Route path="/life" element={<LifeHubPage />} />
               <Route path="/settings" element={<SettingsPage initialTab="general" />} />
               <Route path="/data-manager" element={<SettingsPage initialTab="data" />} />
               <Route path="/backup-manager" element={<SettingsPage initialTab="backups" />} />

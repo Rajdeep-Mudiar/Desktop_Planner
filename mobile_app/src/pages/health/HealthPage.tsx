@@ -5,6 +5,7 @@ import { api, isTauri, todayStr } from '@/services/api';
 import { useAppStore } from '@/stores/appStore';
 import type { PastelColor } from '@/types';
 import { ColorPicker, Modal, PageHeader, PastelBar, SquircleIcon, StatusPill } from '@/components/ui/Clay';
+import { WorkoutSplitsPanel } from '@/components/WorkoutSplitsPanel';
 
 interface CustomMetric {
   id: string;
@@ -576,6 +577,8 @@ export default function HealthPage() {
           </div>
         )}
       </section>
+
+      <WorkoutSplitsPanel />
 
       <Modal open={metricModal} onClose={() => setMetricModal(false)} title="Create Custom Health Tracker">
         <form

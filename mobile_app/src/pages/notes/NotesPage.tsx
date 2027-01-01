@@ -589,7 +589,7 @@ export default function NotesPage() {
                 { id: 'graph', label: 'Graph' },
               ]}
             />
-            <div className="grid grid-cols-[1fr_1fr_1.2fr] sm:flex items-center gap-2 w-full sm:w-auto">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <motion.button
               type="button"
               whileHover={{ scale: 1.03 }}
@@ -607,6 +607,33 @@ export default function NotesPage() {
             </motion.button>
             <button onClick={openCreateFolder} className="clay-btn-secondary inline-flex items-center justify-center gap-1.5 px-3 h-10 text-[12.5px] font-bold whitespace-nowrap">
               <FolderPlus size={15} /> Folder
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (allNotes.length === 0) {
+                  toast('No notes to export yet', 'info');
+                  return;
+                }
+                const mdBundle = allNotes
+                  .map(
+                    (n) =>
+                      `---\ntitle: "${n.title.replace(/"/g, '\\"')}"\ntags: [${(n.tags || []).join(', ')}]\nupdated: ${n.updated_at}\n---\n\n${n.content || ''}`,
+                  )
+                  .join('\n\n\n---\n\n\n');
+                const blob = new Blob([mdBundle], { type: 'text/markdown;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `LIFE-OS-Notes-Export.md`;
+                a.click();
+                URL.revokeObjectURL(url);
+                toast(`Exported ${allNotes.length} notes as Markdown!`);
+              }}
+              className="clay-btn-secondary inline-flex items-center justify-center gap-1.5 px-3 h-10 text-[12.5px] font-bold whitespace-nowrap"
+              title="Export notes as Obsidian-compatible Markdown"
+            >
+              Export .md
             </button>
             <button onClick={startNew} className="clay-btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 h-10 text-[12.5px] font-bold whitespace-nowrap">
               <Plus size={15} /> New Note

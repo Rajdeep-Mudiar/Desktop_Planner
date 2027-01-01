@@ -21,6 +21,7 @@ import { useAppStore } from '@/stores/appStore';
 import type { Goal, PastelColor, ProjectItem, Task, TaskSubtask } from '@/types';
 import { ConfirmDialog, EmptyState, Modal, PageHeader, StatusPill } from '@/components/ui/Clay';
 import { CategoryCombobox, saveTaskCategory } from '@/components/ui/CategoryCombobox';
+import { TasksExtrasPanel } from '@/components/TasksExtrasPanel';
 import {
   SubtaskMetaBar,
   SubtaskSection,
@@ -505,6 +506,9 @@ export default function TasksPage() {
           </select>
         </div>
       </div>
+
+      {/* Eisenhower Matrix, Energy Picker, Templates & Recurring Rules */}
+      <TasksExtrasPanel tasks={tasks} onReload={() => void loadData()} />
 
       {/* Bulk Rescheduling Bar for Overdue Tab */}
       {filter === 'overdue' && overdueTasks.length > 0 && (

@@ -350,6 +350,18 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
         <div className="space-y-4">
           <div className="clay-card p-6 space-y-3.5 max-w-2xl">
             <h2 className="text-[17px] font-extrabold text-ink">Create Backup</h2>
+            <label className="flex items-center justify-between gap-4 p-3 rounded-[14px] bg-canvas-alt/65 cursor-pointer">
+              <div>
+                <div className="text-[13px] font-extrabold text-ink">Scheduled Auto-Backups</div>
+                <div className="text-[11.5px] text-ink-muted">Keep last 7 local snapshots automatically whenever enabled</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.auto_backup_enabled === 'true'}
+                onChange={(e) => void setSetting('auto_backup_enabled', String(e.target.checked))}
+                className="w-4 h-4 accent-[#6B52D6]"
+              />
+            </label>
             <p className="text-[13px] text-ink-muted">Provide a passphrase to create an Argon2id + AES-256-GCM encrypted <code>.lifeosbak</code> snapshot, or leave blank for a plain SQLite backup.</p>
             <div className="flex flex-wrap gap-2.5">
               <input type="password" value={bakPass} onChange={(e) => setBakPass(e.target.value)} placeholder="Backup passphrase (optional but recommended)" className="clay-input flex-1 px-3.5 py-2 text-[13.5px] min-w-[240px]" />

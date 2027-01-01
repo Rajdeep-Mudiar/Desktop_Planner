@@ -1,6 +1,6 @@
 [package]
 name = "life-os"
-version = "1.4.0"
+version = "1.5.0"
 description = "LIFE OS - Local-First Personal Operating System"
 authors = ["LIFE OS"]
 edition = "2021"
