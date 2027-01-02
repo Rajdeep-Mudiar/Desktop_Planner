@@ -245,7 +245,7 @@ export default function SettingsPage({ initialTab = 'general' }: { initialTab?: 
 
           <div className="p-4 rounded-[14px] bg-lavender-tint/45 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[13.5px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.5.2'}</div>
+              <div className="text-[13.5px] font-extrabold text-ink">LIFE OS Mobile v{storage?.version || '1.5.3'}</div>
               <div className="text-[12px] text-ink-muted mt-0.5">{updateMsg || 'Checks GitHub Releases for newer signed APKs'}</div>
             </div>
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
